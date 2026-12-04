@@ -92,6 +92,7 @@ public struct RephraseConfig: Equatable, Sendable {
     }
 
     public static let defaultHotkeyText = "ctrl+option+k"
+    private static let maxTimeoutSeconds: Double = 600
 
     public static let `default` = RephraseConfig(
         claudePath: nil,
@@ -133,10 +134,12 @@ public struct RephraseConfig: Equatable, Sendable {
             }
         }
         if let value = dict["timeoutSeconds"] {
-            if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue > 0 {
+            // The upper bound keeps `Duration.seconds(_:)` from trapping on huge values.
+            if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+               number.doubleValue > 0, number.doubleValue <= maxTimeoutSeconds {
                 config.timeoutSeconds = number.doubleValue
             } else {
-                warnings.append("timeoutSeconds ist ungültig (erwartet: Zahl größer 0)")
+                warnings.append("timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
             }
         }
         if let value = dict["hotkey"] {

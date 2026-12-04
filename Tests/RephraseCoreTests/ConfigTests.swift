@@ -51,3 +51,19 @@ import Foundation
         #expect(!message.contains(".."))
     }
 }
+@Test func timeoutAboveTenMinutesFallsBackWithWarning() throws {
+    for json in [#"{"timeoutSeconds":1e300}"#, #"{"timeoutSeconds":601}"#] {
+        let r = RephraseConfig.load(from: try write(json))
+        #expect(r.config.timeoutSeconds == 30)
+        #expect(r.warning == "timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
+    }
+}
+@Test func timeoutOfTenMinutesIsAccepted() throws {
+    let r = RephraseConfig.load(from: try write(#"{"timeoutSeconds":600}"#))
+    #expect(r.config.timeoutSeconds == 600 && r.warning == nil)
+}
+@Test func nonPositiveTimeoutWarningStatesTheRange() throws {
+    let r = RephraseConfig.load(from: try write(#"{"timeoutSeconds":0}"#))
+    #expect(r.config.timeoutSeconds == 30)
+    #expect(r.warning == "timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
+}
