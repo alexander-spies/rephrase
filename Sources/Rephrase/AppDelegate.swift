@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Startup notices; the menu line keeps the last one, so the most actionable comes last.
         if !supportFolderReady {
-            notifier.notify(.configWarning("Support-Ordner konnte nicht angelegt werden"))
+            notifier.notify(.supportFolderUnavailable)
         }
         if let configWarning {
             notifier.notify(.configWarning(configWarning))

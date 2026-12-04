@@ -152,7 +152,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 try service.register()
             }
         } catch {
-            notifier?.notify(.failed(error.localizedDescription))
+            notifier?.notify(.loginItemFailed(error.localizedDescription))
         }
     }
 }

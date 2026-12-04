@@ -14,6 +14,8 @@ public enum Notice: Equatable, Sendable {
     case formattingLost
     case configWarning(String)
     case hotkeyUnavailable
+    case supportFolderUnavailable
+    case loginItemFailed(String)
 
     public var message: String {
         switch self {
@@ -38,9 +40,13 @@ public enum Notice: Equatable, Sendable {
         case .formattingLost:
             "Formatierung ging verloren."
         case .configWarning(let detail):
-            "config.json: \(detail). Es gilt der Standardwert."
+            "config.json: \(detail). Für ungültige Angaben gelten die Standardwerte."
         case .hotkeyUnavailable:
             "Das Kürzel ist schon belegt. Anderes Kürzel in config.json eintragen und Rephrase neu starten."
+        case .supportFolderUnavailable:
+            "Support-Ordner ließ sich nicht anlegen. Rephrase nutzt den eingebauten Prompt und die Standardwerte."
+        case .loginItemFailed(let detail):
+            "„Beim Login starten“ ließ sich nicht umstellen: \(detail)"
         }
     }
 }
