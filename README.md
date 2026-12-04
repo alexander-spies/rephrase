@@ -42,7 +42,9 @@ Beim ersten Signieren mit dem neuen Zertifikat fragt macOS eventuell, ob `codesi
 ## 6. Benutzung
 
 1. Text markieren.
-2. `⌃⌥K` drücken. Das Menüleisten-Symbol zeigt, dass Rephrase arbeitet; danach steht der englische Text an der Stelle der Markierung.
+2. `⌃⌥K` drücken. Der Hinweis am Mauszeiger zeigt, dass Rephrase arbeitet, und gibt Meldungen aus. Das Menüleisten-Symbol pulsiert währenddessen; danach steht der englische Text an der Stelle der Markierung.
+
+Ist das Rephrase-Symbol hinter anderen Menüleisten-Symbolen verborgen, mit gedrückter ⌘-Taste nach rechts ziehen oder unter Systemeinstellungen → Menüleiste andere Symbole ausblenden. Das Menü braucht man für „Letztes Ergebnis kopieren“.
 
 Menüeinträge:
 

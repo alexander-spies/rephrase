@@ -2,19 +2,21 @@ import Foundation
 import RephraseCore
 import UserNotifications
 
-/// Shows every notice in the menu's message line and as the warning icon for 4 s, plus a macOS
+/// Shows every notice in the menu's message line and as the warning icon for 4 s, next to the pointer for 5 s, plus a macOS
 /// notification if allowed. The icon flashes even then, because Focus or Do Not Disturb can hide banners.
 final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate {
     /// How long, counted from the permission request, banners wait for the user's answer.
     private static let authorizationWait: Duration = .seconds(3)
 
     private let statusItem: StatusItemController
+    private let hud: FeedbackHUD
     private let center: UNUserNotificationCenter?
     private var awaitingAuthorization = false
     private var authorizationWaiters: [CheckedContinuation<Void, Never>] = []
 
-    init(statusItem: StatusItemController) {
+    init(statusItem: StatusItemController, hud: FeedbackHUD) {
         self.statusItem = statusItem
+        self.hud = hud
         // `UNUserNotificationCenter.current()` crashes in an unbundled executable (`swift run`,
         // `.build/debug/Rephrase`). Without a bundle we behave as if permission was denied.
         center = Bundle.main.bundleIdentifier == nil ? nil : .current()
@@ -39,6 +41,7 @@ final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate 
     func notify(_ notice: Notice) {
         statusItem.showMessage(notice.message)
         statusItem.flashWarning()
+        hud.noticeArrived(notice.message)
         guard let center else { return }
         Task {
             // On first launch, a startup notice waits briefly for the answer to the permission prompt.

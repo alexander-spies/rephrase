@@ -15,8 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let supportFolderReady = (try? files.ensureDefaults()) != nil
         let (config, configWarning) = RephraseConfig.load(from: files.configURL)
 
-        let statusItem = StatusItemController(files: files, hotkey: config.hotkey)
-        let notifier = UserNotifier(statusItem: statusItem)
+        let hud = FeedbackHUD()
+        let statusItem = StatusItemController(files: files, hotkey: config.hotkey, hud: hud)
+        let notifier = UserNotifier(statusItem: statusItem, hud: hud)
         notifier.requestAuthorization()
 
         let rewriter = ClaudeCLIRewriter(

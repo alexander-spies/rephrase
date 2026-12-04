@@ -19,9 +19,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var isBusy = false
     private var isWarning = false
     private var warningReset: Task<Void, Never>?
+    private var pulse: Task<Void, Never>?
+    private var pulseFilled = false
+    private let hud: FeedbackHUD
 
-    init(files: SupportFiles, hotkey: HotkeySpec) {
+    init(files: SupportFiles, hotkey: HotkeySpec, hud: FeedbackHUD) {
         self.files = files
+        self.hud = hud
         super.init()
 
         messageItem.isEnabled = false
@@ -102,13 +106,38 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             showMessage(nil)
             warningReset?.cancel()
             isWarning = false
+            hud.runStarted()
+            startPulse()
+        } else {
+            stopPulse()
+            hud.runEnded()
         }
         updateIcon()
     }
 
+    /// Alternates the busy symbol every 0.5 s so the work is visible in a crowded menu bar.
+    private func startPulse() {
+        pulse?.cancel()
+        pulseFilled = false
+        pulse = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                pulseFilled.toggle()
+                updateIcon()
+            }
+        }
+    }
+
+    private func stopPulse() {
+        pulse?.cancel()
+        pulse = nil
+        pulseFilled = false
+    }
+
     private func updateIcon() {
         let (symbol, description) =
-            isBusy ? ("ellipsis.bubble", "Rephrase arbeitet")
+            isBusy ? (pulseFilled ? "ellipsis.bubble.fill" : "ellipsis.bubble", "Rephrase arbeitet")
             : isWarning ? ("exclamationmark.bubble", "Rephrase: Hinweis im Menü")
             : ("text.bubble", "Rephrase")
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)
