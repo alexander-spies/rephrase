@@ -1,0 +1,179 @@
+import Foundation
+import Synchronization
+
+public enum RewriteError: Error, Equatable, Sendable {
+    case claudeNotFound
+    case notLoggedIn
+    case timedOut
+    case emptyResponse
+    case failed(exitCode: Int32, message: String)
+}
+
+public protocol RewriteService: Sendable {
+    func rewrite(draft: String) async throws(RewriteError) -> String
+}
+
+public struct ClaudeCLIRewriter: RewriteService {
+    private let executable: URL?
+    private let model: String
+    private let timeout: Duration
+    private let workingDirectory: URL
+    private let baseEnvironment: [String: String]
+    private let systemPrompt: @Sendable () -> String
+
+    public init(
+        executable: URL?,
+        model: String,
+        timeout: Duration,
+        workingDirectory: URL,
+        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        systemPrompt: @escaping @Sendable () -> String
+    ) {
+        self.executable = executable
+        self.model = model
+        self.timeout = timeout
+        self.workingDirectory = workingDirectory
+        self.baseEnvironment = baseEnvironment
+        self.systemPrompt = systemPrompt
+    }
+
+    static func arguments(model: String, systemPrompt: String) -> [String] {
+        ["-p", "--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
+         "--model", model, "--system-prompt", systemPrompt]
+    }
+
+    static func environment(base: [String: String], executable: URL) -> [String: String] {
+        var env = base
+        env["ANTHROPIC_API_KEY"] = nil
+        env["ANTHROPIC_AUTH_TOKEN"] = nil
+        let dir = executable.deletingLastPathComponent().path
+        env["PATH"] = [dir, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].joined(separator: ":")
+        return env
+    }
+
+    public func rewrite(draft: String) async throws(RewriteError) -> String {
+        guard let executable else { throw .claudeNotFound }
+
+        let process = Process()
+        process.executableURL = executable
+        // Re-read on every call so edits to the support files apply without a restart.
+        process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt())
+        process.currentDirectoryURL = workingDirectory
+        process.environment = Self.environment(base: baseEnvironment, executable: executable)
+
+        let message = PromptBuilder.userMessage(draft: draft)
+        let outcome = await ProcessRunner.run(process, stdin: Data(message.utf8), timeout: timeout)
+
+        switch outcome {
+        case .launchFailed:
+            throw .claudeNotFound
+        case .timedOut:
+            throw .timedOut
+        case let .finished(status, stdout, stderr):
+            guard status == 0 else {
+                let haystack = (stdout + stderr).lowercased()
+                if ["/login", "not logged in", "invalid api key"].contains(where: haystack.contains) {
+                    throw .notLoggedIn
+                }
+                let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallback = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                throw .failed(exitCode: status, message: String((text.isEmpty ? fallback : text).prefix(200)))
+            }
+            let cleaned = ResponseCleaner.clean(stdout, draft: draft)
+            guard !cleaned.isEmpty else { throw .emptyResponse }
+            return cleaned
+        }
+    }
+}
+
+/// Runs a configured `Process`, feeds stdin, reads stdout and stderr concurrently and
+/// races completion against a timeout. On timeout it returns at once without waiting
+/// for the pipes to reach EOF (orphaned children may keep them open).
+private enum ProcessRunner {
+    enum Outcome: Sendable {
+        case launchFailed
+        case timedOut
+        case finished(status: Int32, stdout: String, stderr: String)
+    }
+
+    private final class Buffer: Sendable {
+        private let data = Mutex(Data())
+        func append(_ chunk: Data) { data.withLock { $0.append(chunk) } }
+        var text: String { data.withLock { String(decoding: $0, as: UTF8.self) } }
+    }
+
+    static func run(_ process: Process, stdin input: Data, timeout: Duration) async -> Outcome {
+        let stdinPipe = Pipe(), stdoutPipe = Pipe(), stderrPipe = Pipe()
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        let stdoutBuffer = Buffer(), stderrBuffer = Buffer()
+        let done = DispatchGroup()  // enters: exit, stdout EOF, stderr EOF
+        for _ in 0..<3 { done.enter() }
+
+        func drain(_ pipe: Pipe, into buffer: Buffer) {
+            pipe.fileHandleForReading.readabilityHandler = { handle in
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    handle.readabilityHandler = nil
+                    done.leave()
+                } else {
+                    buffer.append(chunk)
+                }
+            }
+        }
+        drain(stdoutPipe, into: stdoutBuffer)
+        drain(stderrPipe, into: stderrBuffer)
+        process.terminationHandler = { _ in done.leave() }
+
+        let box = Mutex(process)
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
+            let gate = Mutex<CheckedContinuation<Outcome, Never>?>(continuation)
+            @Sendable func resume(_ outcome: Outcome) -> Bool {
+                guard let c = gate.withLock({ state in defer { state = nil }; return state }) else { return false }
+                c.resume(returning: outcome)
+                return true
+            }
+
+            do {
+                try box.withLock { try $0.run() }
+            } catch {
+                stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                stderrPipe.fileHandleForReading.readabilityHandler = nil
+                _ = resume(.launchFailed)
+                return
+            }
+
+            let timer = Task.detached {
+                try? await Task.sleep(for: timeout)
+                guard resume(.timedOut) else { return }
+                // Stop reading; abandoned readers must not outlive the call.
+                stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                stderrPipe.fileHandleForReading.readabilityHandler = nil
+                let pid = box.withLock { p -> Int32? in
+                    guard p.isRunning else { return nil }
+                    p.terminate()
+                    return p.processIdentifier
+                }
+                guard let pid else { return }
+                try? await Task.sleep(for: .seconds(2))
+                if box.withLock({ $0.isRunning }) { kill(pid, SIGKILL) }
+            }
+
+            done.notify(queue: .global()) {
+                let status = box.withLock { $0.terminationStatus }
+                if resume(.finished(status: status, stdout: stdoutBuffer.text, stderr: stderrBuffer.text)) {
+                    timer.cancel()
+                }
+            }
+
+            // Writing may block on a full pipe or hit EPIPE, so keep it off this thread.
+            let writer = stdinPipe.fileHandleForWriting
+            DispatchQueue.global().async {
+                try? writer.write(contentsOf: input)
+                try? writer.close()
+            }
+        }
+    }
+}
