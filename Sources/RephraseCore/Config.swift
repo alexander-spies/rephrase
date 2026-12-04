@@ -78,11 +78,13 @@ public struct RephraseConfig: Equatable, Sendable {
         self.hotkey = hotkey
     }
 
+    public static let defaultHotkeyText = "ctrl+option+k"
+
     public static let `default` = RephraseConfig(
         claudePath: nil,
         model: "sonnet",
         timeoutSeconds: 30,
-        hotkey: HotkeySpec(keyCode: UInt32(kVK_ANSI_K), modifiers: [.control, .option])
+        hotkey: try! HotkeySpec.parse(defaultHotkeyText)
     )
 
     /// Lädt die Konfiguration; ungültige Felder fallen einzeln auf den Default zurück.
