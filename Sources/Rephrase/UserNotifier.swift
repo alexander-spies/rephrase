@@ -2,12 +2,16 @@ import Foundation
 import RephraseCore
 import UserNotifications
 
-/// Shows every notice in the menu's message line, plus a macOS notification if allowed.
-/// Without permission the status icon shows the warning symbol for 4 s instead.
+/// Shows every notice in the menu's message line and as the warning icon for 4 s, plus a macOS
+/// notification if allowed. The icon flashes even then, because Focus or Do Not Disturb can hide banners.
 final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate {
+    /// How long, counted from the permission request, banners wait for the user's answer.
+    private static let authorizationWait: Duration = .seconds(3)
+
     private let statusItem: StatusItemController
     private let center: UNUserNotificationCenter?
-    private var authorization: Task<Void, Never>?
+    private var awaitingAuthorization = false
+    private var authorizationWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(statusItem: StatusItemController) {
         self.statusItem = statusItem
@@ -20,34 +24,47 @@ final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate 
 
     func requestAuthorization() {
         guard let center else { return }
-        authorization = Task { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
+        awaitingAuthorization = true
+        // Whichever comes first ends the wait: the answer, or the time limit.
+        Task {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            endAuthorizationWait()
+        }
+        Task {
+            try? await Task.sleep(for: Self.authorizationWait)
+            endAuthorizationWait()
+        }
     }
 
     func notify(_ notice: Notice) {
         statusItem.showMessage(notice.message)
-        guard let center else {
-            statusItem.flashWarning()
-            return
-        }
+        statusItem.flashWarning()
+        guard let center else { return }
         Task {
-            // On first launch, a startup notice waits for the user's answer to the permission prompt.
-            await authorization?.value
+            // On first launch, a startup notice waits briefly for the answer to the permission prompt.
+            await authorizationAnswer()
             let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else {
-                statusItem.flashWarning()
-                return
-            }
+            guard status == .authorized || status == .provisional else { return }
             let content = UNMutableNotificationContent()
             content.title = "Rephrase"
             content.body = notice.message
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-            do {
-                try await center.add(request)
-            } catch {
-                statusItem.flashWarning()
-            }
+            // A failed banner needs no fallback: the menu line and the icon already show the notice.
+            try? await center.add(request)
         }
+    }
+
+    private func authorizationAnswer() async {
+        guard awaitingAuthorization else { return }
+        await withCheckedContinuation { authorizationWaiters.append($0) }
+    }
+
+    private func endAuthorizationWait() {
+        awaitingAuthorization = false
+        let waiters = authorizationWaiters
+        authorizationWaiters = []
+        for waiter in waiters { waiter.resume() }
     }
 
     /// Without this, macOS files notifications silently while Rephrase is the active app,

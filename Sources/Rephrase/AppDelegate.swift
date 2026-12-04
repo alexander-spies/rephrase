@@ -61,6 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Self.lacksPermanentPasteboardAccess() {
             notifier.notify(.pasteboardAccessNeeded)
         }
+        // Explains the permission at first launch; the menu item leads to the setting.
+        if !AXIsProcessTrusted() {
+            notifier.notify(.accessibilityMissing)
+        }
     }
 
     /// Clipboard privacy, macOS 15.4+. An app that never read the clipboard reports `.default` and is
