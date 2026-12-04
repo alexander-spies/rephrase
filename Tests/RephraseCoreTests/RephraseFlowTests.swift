@@ -77,6 +77,15 @@ struct RephraseFlowTests {
         #expect(h.pasteboard.current == .text("NEW"))
     }
 
+    @Test func unreadableClipboardAfterRewriteRestoresTheOriginal() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        h.duringRewrite = { h.pasteboard.userCopiesUnreadable("NEW") }
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.pasteboard.pasted == ["y"])
+        #expect(h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices.isEmpty)
+    }
+
     @Test func mentionHintAfterReplacing() async {
         let h = Harness(clipboard: "OLD", selection: "hi Max", selectionHTML: #"<at id="0">Max</at>"#, rewrite: { _ in "Hi Max" })
         #expect(await h.flow.run() == .replaced)

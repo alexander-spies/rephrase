@@ -19,8 +19,8 @@ final class FakePasteboard: PasteboardAccess {
     private let log: EventLog
     private let copyLagPolls: Int
     private let stringLagPolls: Int
-    private let lossySnapshot: Bool
     let accessDenied: Bool
+    private var unreadable: Bool
     private var realCount = 0
     private var lagReads = 0
     private var stringLagReads = 0
@@ -29,7 +29,7 @@ final class FakePasteboard: PasteboardAccess {
 
     /// - copyLagPolls: the copy's count change is visible only from the n-th `changeCount` read.
     /// - stringLagPolls: the copied string is readable only from the n-th `readString()` after the copy.
-    /// - lossySnapshot: reads are refused, so `snapshot()` keeps the items but none of their data.
+    /// - lossySnapshot: reading the initial content is refused, so `snapshot()` keeps the items but none of their data.
     init(
         log: EventLog, initial: PasteboardSnapshot, copyLagPolls: Int = 0, stringLagPolls: Int = 0,
         accessDenied: Bool = false, lossySnapshot: Bool = false
@@ -39,7 +39,7 @@ final class FakePasteboard: PasteboardAccess {
         self.copyLagPolls = copyLagPolls
         self.stringLagPolls = stringLagPolls
         self.accessDenied = accessDenied
-        self.lossySnapshot = lossySnapshot
+        self.unreadable = lossySnapshot
     }
 
     var changeCount: Int {
@@ -55,7 +55,7 @@ final class FakePasteboard: PasteboardAccess {
     var hasContent: Bool { current.items.contains { !$0.isEmpty } }
 
     func snapshot() -> PasteboardSnapshot {
-        lossySnapshot ? PasteboardSnapshot(items: current.items.map { _ in [] }) : current
+        unreadable ? PasteboardSnapshot(items: current.items.map { _ in [] }) : current
     }
 
     func restore(_ snapshot: PasteboardSnapshot) {
@@ -83,6 +83,12 @@ final class FakePasteboard: PasteboardAccess {
         replace(with: .text(text))
     }
 
+    /// The user copies something themselves that Rephrase is not allowed to read.
+    func userCopiesUnreadable(_ text: String) {
+        replace(with: .text(text))
+        unreadable = true
+    }
+
     /// A copy shortcut placing the selection on the pasteboard.
     func placeSelection(_ text: String, html: String?) {
         var entries = [TypedData(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(text.utf8))]
@@ -98,6 +104,7 @@ final class FakePasteboard: PasteboardAccess {
         current = snapshot
         realCount += 1
         stringLagReads = 0
+        unreadable = false
     }
 
     func recordPaste() {

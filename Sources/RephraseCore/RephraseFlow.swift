@@ -108,10 +108,7 @@ public final class RephraseFlow {
 
         await keyboard.waitForModifierRelease()
         let saved = pasteboard.snapshot()
-        // Types but no data: reading was refused. Restoring this snapshot would wipe the clipboard.
-        if saved.items.allSatisfy(\.isEmpty) && pasteboard.hasContent {
-            return abort(.pasteboardAccessNeeded)
-        }
+        if isLossy(saved) { return abort(.pasteboardAccessNeeded) }
         let before = pasteboard.changeCount
         keyboard.sendCopy()
 
@@ -158,12 +155,14 @@ public final class RephraseFlow {
             return .resultHeld
         }
 
-        // Keep whatever the user copied while waiting.
+        // Keep whatever the user copied while waiting. If that can't be read, fall back to `saved`,
+        // which is complete: only the unreadable mid-wait copy is lost, the clipboard is not wiped.
         let again = pasteboard.snapshot()
+        let restoreTarget = isLossy(again) ? saved : again
         pasteboard.writeTransientString(result)
         keyboard.sendPaste()
         await sleep(timing.restoreDelay)
-        pasteboard.restore(again)
+        pasteboard.restore(restoreTarget)
 
         if findings.contains(.mention) {
             notifier.notify(.mentionLost)
@@ -171,6 +170,12 @@ public final class RephraseFlow {
             notifier.notify(.formattingLost)
         }
         return .replaced
+    }
+
+    /// Types but no data: reading was refused. Restoring such a snapshot would wipe the clipboard.
+    /// Check right after taking the snapshot, before anything is written.
+    private func isLossy(_ snapshot: PasteboardSnapshot) -> Bool {
+        snapshot.items.allSatisfy(\.isEmpty) && pasteboard.hasContent
     }
 
     private func abort(_ notice: Notice) -> RunOutcome {
