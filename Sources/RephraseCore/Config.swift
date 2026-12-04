@@ -47,6 +47,19 @@ public struct HotkeySpec: Equatable, Sendable {
         "space": kVK_Space,
     ].mapValues { UInt32($0) }
 
+    /// Menu rendering, e.g. "⌃⌥K": modifier symbols in Apple's order ⌃⌥⇧⌘, then the key.
+    public var displayString: String {
+        let symbols: [(Modifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let prefix = symbols.filter { modifiers.contains($0.0) }.map(\.1).joined()
+        let name = Self.keyCodes.first { $0.value == keyCode }?.key
+        let key = switch name {
+        case "space": "Space"
+        case let name?: name.uppercased()
+        case nil: "#\(keyCode)"
+        }
+        return prefix + key
+    }
+
     public static func parse(_ text: String) throws(HotkeyParseError) -> HotkeySpec {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { throw .empty }

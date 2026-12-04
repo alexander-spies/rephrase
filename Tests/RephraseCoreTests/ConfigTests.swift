@@ -32,3 +32,6 @@ import Foundation
     let r = RephraseConfig.load(from: try write("{nope"))
     #expect(r.config == .default && r.warning != nil)
 }
+@Test func defaultHotkeyDisplaysAsSymbols() {
+    #expect(RephraseConfig.default.hotkey.displayString == "⌃⌥K")
+}
