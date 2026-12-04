@@ -74,6 +74,25 @@ private func lines(_ url: URL) throws -> [String] {
         #expect(try await rewriter(exe).rewrite(draft: "x").count == 300_000)
     }
 
+    @Test func childExitingWithoutReadingStdinDoesNotKillUs() async {
+        let exe = fakeClaude(#"echo boom >&2; exit 2"#)
+        let draft = String(repeating: "a", count: 100_000)
+        await #expect(throws: RewriteError.failed(exitCode: 2, message: "boom")) { try await rewriter(exe).rewrite(draft: draft) }
+    }
+
+    @Test func timeoutDoesNotLeakFileDescriptors() async throws {
+        func openFDs() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let exe = fakeClaude("sleep 1")
+        _ = try? await rewriter(exe, timeout: .milliseconds(50)).rewrite(draft: "warmup")
+        try await Task.sleep(for: .seconds(3))
+        let before = openFDs()
+        for _ in 0..<5 {
+            await #expect(throws: RewriteError.timedOut) { try await rewriter(exe, timeout: .milliseconds(100)).rewrite(draft: "x") }
+        }
+        try await Task.sleep(for: .seconds(4))
+        #expect(openFDs() <= before)
+    }
+
     @Test func environmentDropsAPIKeysAndSetsPath() {
         let env = ClaudeCLIRewriter.environment(base: ["ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t", "HOME": "/h", "PATH": "/x"], executable: URL(filePath: "/opt/c/bin/claude"))
         #expect(env["ANTHROPIC_API_KEY"] == nil && env["ANTHROPIC_AUTH_TOKEN"] == nil && env["HOME"] == "/h")
