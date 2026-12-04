@@ -101,6 +101,7 @@ public struct RephraseConfig: Equatable, Sendable {
     )
 
     /// Lädt die Konfiguration; ungültige Felder fallen einzeln auf den Default zurück.
+    /// `warning` ist das nackte Detail ohne Schlusspunkt; `Notice.configWarning` ergänzt den Rest.
     public static func load(from url: URL) -> (config: RephraseConfig, warning: String?) {
         guard FileManager.default.fileExists(atPath: url.path) else { return (.default, nil) }
 
@@ -108,10 +109,10 @@ public struct RephraseConfig: Equatable, Sendable {
         do {
             object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
         } catch {
-            return (.default, "config.json ist kein gültiges JSON. Es gelten die Standardwerte.")
+            return (.default, "kein gültiges JSON")
         }
         guard let dict = object as? [String: Any] else {
-            return (.default, "config.json muss ein JSON-Objekt enthalten. Es gelten die Standardwerte.")
+            return (.default, "muss ein JSON-Objekt enthalten")
         }
 
         var config = RephraseConfig.default
@@ -146,9 +147,6 @@ public struct RephraseConfig: Equatable, Sendable {
             }
         }
 
-        let warning = warnings.isEmpty
-            ? nil
-            : warnings.joined(separator: "; ") + ". Es gilt der Standardwert."
-        return (config, warning)
+        return (config, warnings.isEmpty ? nil : warnings.joined(separator: "; "))
     }
 }

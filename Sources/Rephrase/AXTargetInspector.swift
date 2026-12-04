@@ -8,6 +8,8 @@ struct AXTargetInspector: TargetInspecting {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let pid = app.processIdentifier
         let element = AXUIElementCreateApplication(pid)
+        // A hung app would otherwise block the main thread for the ~6 s default per query.
+        AXUIElementSetMessagingTimeout(element, 1.0)
         return TargetSnapshot(
             processID: pid,
             window: token(of: element, kAXFocusedWindowAttribute),

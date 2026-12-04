@@ -35,3 +35,19 @@ import Foundation
 @Test func defaultHotkeyDisplaysAsSymbols() {
     #expect(RephraseConfig.default.hotkey.displayString == "⌃⌥K")
 }
+@Test func invalidFieldWarningIsBareDetail() throws {
+    let r = RephraseConfig.load(from: try write(#"{"hotkey":"k"}"#))
+    #expect(r.warning == "hotkey ist ungültig (Beispiel: ctrl+option+k)")
+}
+@Test func wholeFileWarningsAreBareDetails() throws {
+    #expect(RephraseConfig.load(from: try write("{nope")).warning == "kein gültiges JSON")
+    #expect(RephraseConfig.load(from: try write("[]")).warning == "muss ein JSON-Objekt enthalten")
+}
+@Test func configWarningNoticeStatesFallbackOnce() throws {
+    for json in [#"{"hotkey":"k"}"#, "{nope"] {
+        let warning = try #require(RephraseConfig.load(from: try write(json)).warning)
+        let message = Notice.configWarning(warning).message
+        #expect(message.components(separatedBy: "Es gilt der Standardwert").count == 2)
+        #expect(!message.contains(".."))
+    }
+}
