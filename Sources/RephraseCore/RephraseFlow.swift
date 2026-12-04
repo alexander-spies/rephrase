@@ -1,0 +1,171 @@
+import Foundation
+
+@MainActor
+public protocol KeyboardSimulating {
+    func waitForModifierRelease() async
+    func sendCopy()
+    func sendPaste()
+}
+
+@MainActor
+public protocol PasteboardAccess {
+    var changeCount: Int { get }
+    func snapshot() -> PasteboardSnapshot
+    func restore(_ snapshot: PasteboardSnapshot)
+    func readString() -> String?
+    func readHTML() -> String?
+    func readRTF() -> Data?
+    func writeTransientString(_ text: String)
+}
+
+@MainActor
+public protocol TargetInspecting {
+    func currentTarget() -> TargetSnapshot?
+}
+
+@MainActor
+public protocol Notifying {
+    func notify(_ notice: Notice)
+}
+
+public struct FlowTiming: Sendable {
+    public var copyPollInterval: Duration
+    public var copyTimeout: Duration
+    public var restoreDelay: Duration
+
+    public init(copyPollInterval: Duration, copyTimeout: Duration, restoreDelay: Duration) {
+        self.copyPollInterval = copyPollInterval
+        self.copyTimeout = copyTimeout
+        self.restoreDelay = restoreDelay
+    }
+
+    public static let standard = FlowTiming(
+        copyPollInterval: .milliseconds(20),
+        copyTimeout: .milliseconds(600),
+        restoreDelay: .milliseconds(400)
+    )
+}
+
+public enum RunOutcome: Equatable, Sendable {
+    case replaced
+    case ignoredBusy
+    case aborted(Notice)
+    case resultHeld
+}
+
+/// Hotkey flow: copy selection, rewrite with Claude, paste, restore the user's clipboard.
+/// Texts live in memory only and are never logged.
+@MainActor
+public final class RephraseFlow {
+    public private(set) var isBusy = false {
+        didSet { if isBusy != oldValue { onBusyChange?(isBusy) } }
+    }
+    public private(set) var lastOriginal: String?
+    public private(set) var lastResult: String?
+    public var onBusyChange: ((Bool) -> Void)?
+
+    private let keyboard: any KeyboardSimulating
+    private let pasteboard: any PasteboardAccess
+    private let inspector: any TargetInspecting
+    private let rewriter: any RewriteService
+    private let notifier: any Notifying
+    private let isTrusted: @MainActor () -> Bool
+    private let sleep: @Sendable (Duration) async -> Void
+    private let timing: FlowTiming
+
+    public init(
+        keyboard: any KeyboardSimulating,
+        pasteboard: any PasteboardAccess,
+        inspector: any TargetInspecting,
+        rewriter: any RewriteService,
+        notifier: any Notifying,
+        isTrusted: @escaping @MainActor () -> Bool,
+        sleep: @escaping @Sendable (Duration) async -> Void,
+        timing: FlowTiming
+    ) {
+        self.keyboard = keyboard
+        self.pasteboard = pasteboard
+        self.inspector = inspector
+        self.rewriter = rewriter
+        self.notifier = notifier
+        self.isTrusted = isTrusted
+        self.sleep = sleep
+        self.timing = timing
+    }
+
+    public func run() async -> RunOutcome {
+        if isBusy { return .ignoredBusy }
+        guard isTrusted() else { return abort(.accessibilityMissing) }
+
+        isBusy = true
+        defer { isBusy = false }
+        let start = inspector.currentTarget()
+
+        await keyboard.waitForModifierRelease()
+        let saved = pasteboard.snapshot()
+        let before = pasteboard.changeCount
+        keyboard.sendCopy()
+
+        // Count-based on purpose: the number of polls does not depend on the wall clock.
+        var copied = false
+        for _ in 0..<Int(timing.copyTimeout / timing.copyPollInterval) {
+            await sleep(timing.copyPollInterval)
+            if pasteboard.changeCount != before {
+                copied = true
+                break
+            }
+        }
+        // Nothing was copied: the user's clipboard was never touched.
+        guard copied else { return abort(.nothingSelected) }
+
+        let draft = pasteboard.readString() ?? ""
+        let findings = RichContentDetector.inspect(html: pasteboard.readHTML(), rtf: pasteboard.readRTF())
+        pasteboard.restore(saved)
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return abort(.nothingSelected)
+        }
+
+        lastOriginal = draft
+        let result: String
+        do throws(RewriteError) {
+            result = try await rewriter.rewrite(draft: draft)
+        } catch {
+            return abort(Self.notice(for: error))
+        }
+
+        lastResult = result
+        guard TargetGuard.allowsPaste(from: start, to: inspector.currentTarget()) else {
+            notifier.notify(.targetChanged)
+            return .resultHeld
+        }
+
+        // Keep whatever the user copied while waiting.
+        let again = pasteboard.snapshot()
+        pasteboard.writeTransientString(result)
+        keyboard.sendPaste()
+        await sleep(timing.restoreDelay)
+        pasteboard.restore(again)
+
+        if findings.contains(.mention) {
+            notifier.notify(.mentionLost)
+        } else if findings.contains(.formatting) {
+            notifier.notify(.formattingLost)
+        }
+        return .replaced
+    }
+
+    private func abort(_ notice: Notice) -> RunOutcome {
+        notifier.notify(notice)
+        return .aborted(notice)
+    }
+
+    private static func notice(for error: RewriteError) -> Notice {
+        switch error {
+        case .claudeNotFound: .claudeNotFound
+        case .notLoggedIn: .notLoggedIn
+        case .timedOut: .timedOut
+        case .emptyResponse: .emptyResponse
+        case .failed(_, let message): .failed(message)
+        }
+    }
+}

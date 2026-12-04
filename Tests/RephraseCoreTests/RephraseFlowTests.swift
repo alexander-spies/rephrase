@@ -1,0 +1,103 @@
+import Testing
+@testable import RephraseCore
+
+@MainActor
+struct RephraseFlowTests {
+    @Test func replacesSelectionAndRestoresClipboard() async {
+        let h = Harness(clipboard: "OLD", selection: "hallo welt", rewrite: { _ in "Hello world" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.pasteboard.pasted == ["Hello world"])
+        #expect(h.pasteboard.current == .text("OLD"))
+        #expect(h.flow.lastOriginal == "hallo welt" && h.flow.lastResult == "Hello world")
+        #expect(h.notifier.notices.isEmpty)
+    }
+
+    @Test func waitsForModifierReleaseBeforeCopy() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        _ = await h.flow.run()
+        #expect(h.entries.firstIndex(of: "waitModifiers")! < h.entries.firstIndex(of: "copy")!)
+    }
+
+    @Test func restoresClipboardOnlyAfterRestoreDelay() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        _ = await h.flow.run()
+        let tail = Array(h.entries.drop(while: { $0 != "paste" }))
+        #expect(tail == ["paste", "sleep(\(FlowTiming.standard.restoreDelay))", "restore"])
+    }
+
+    @Test func toleratesSlowCopy() async {
+        let h = Harness(clipboard: "OLD", selection: "x", copyLagPolls: 5, rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+    }
+
+    @Test func nothingSelectedTouchesNothing() async {
+        let h = Harness(clipboard: "OLD", selection: nil, rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.nothingSelected))
+        #expect(h.pasteboard.pasted.isEmpty && h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices == [.nothingSelected])
+        #expect(!h.entries.contains("restore"))
+    }
+
+    @Test func whitespaceOnlySelectionAbortsAndRestoresClipboard() async {
+        let h = Harness(clipboard: "OLD", selection: "  \n ", rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.nothingSelected))
+        #expect(h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices == [.nothingSelected])
+    }
+
+    @Test func rewriteErrorKeepsTextAndClipboard() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .timedOut })
+        #expect(await h.flow.run() == .aborted(.timedOut))
+        #expect(h.pasteboard.pasted.isEmpty && h.pasteboard.current == .text("OLD") && h.notifier.notices == [.timedOut])
+    }
+
+    @Test func failedRewriteCarriesMessage() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .failed(exitCode: 1, message: "boom") })
+        #expect(await h.flow.run() == .aborted(.failed("boom")))
+        #expect(h.notifier.notices == [.failed("boom")])
+    }
+
+    @Test func targetChangeHoldsResultAndRestoresClipboard() async {
+        let h = Harness(
+            clipboard: "OLD", selection: "x",
+            targets: [
+                TargetSnapshot(processID: 1, window: nil, focusedElement: nil),
+                TargetSnapshot(processID: 2, window: nil, focusedElement: nil),
+            ],
+            rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .resultHeld)
+        #expect(h.pasteboard.pasted.isEmpty && h.pasteboard.current == .text("OLD"))
+        #expect(h.flow.lastResult == "y" && h.notifier.notices == [.targetChanged])
+    }
+
+    @Test func clipboardCopiedDuringWaitWins() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        h.duringRewrite = { h.pasteboard.userCopies("NEW") }
+        _ = await h.flow.run()
+        #expect(h.pasteboard.current == .text("NEW"))
+    }
+
+    @Test func mentionHintAfterReplacing() async {
+        let h = Harness(clipboard: "OLD", selection: "hi Max", selectionHTML: #"<at id="0">Max</at>"#, rewrite: { _ in "Hi Max" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.notifier.notices == [.mentionLost])
+    }
+
+    @Test func secondRunWhileBusyIsIgnored() async {
+        let gate = AsyncGate()
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in await gate.wait(); return "y" })
+        async let first = h.flow.run()
+        while !h.flow.isBusy { await Task.yield() }
+        #expect(await h.flow.run() == .ignoredBusy)
+        gate.open()
+        #expect(await first == .replaced)
+        #expect(!h.flow.isBusy)
+    }
+
+    @Test func missingAccessibilityStopsImmediately() async {
+        let h = Harness(clipboard: "OLD", selection: "x", trusted: false, rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .aborted(.accessibilityMissing))
+        #expect(h.entries.isEmpty)
+        #expect(h.notifier.notices == [.accessibilityMissing])
+    }
+}

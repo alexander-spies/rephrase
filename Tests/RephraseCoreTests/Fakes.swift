@@ -1,0 +1,209 @@
+import AppKit
+import Foundation
+@testable import RephraseCore
+
+extension PasteboardSnapshot {
+    static func text(_ s: String) -> PasteboardSnapshot {
+        PasteboardSnapshot(items: [[TypedData(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(s.utf8))]])
+    }
+}
+
+@MainActor
+final class EventLog {
+    private(set) var entries: [String] = []
+    func append(_ entry: String) { entries.append(entry) }
+}
+
+@MainActor
+final class FakePasteboard: PasteboardAccess {
+    private let log: EventLog
+    private let copyLagPolls: Int
+    private var realCount = 0
+    private var lagReads = 0
+    private(set) var current: PasteboardSnapshot
+    private(set) var pasted: [String] = []
+
+    init(log: EventLog, initial: PasteboardSnapshot, copyLagPolls: Int = 0) {
+        self.log = log
+        self.current = initial
+        self.copyLagPolls = copyLagPolls
+    }
+
+    var changeCount: Int {
+        if lagReads > 1 {
+            lagReads -= 1
+            return realCount - 1
+        }
+        lagReads = 0
+        return realCount
+    }
+
+    func snapshot() -> PasteboardSnapshot { current }
+
+    func restore(_ snapshot: PasteboardSnapshot) {
+        log.append("restore")
+        current = snapshot
+        realCount += 1
+    }
+
+    func readString() -> String? { read(NSPasteboard.PasteboardType.string.rawValue).map { String(decoding: $0, as: UTF8.self) } }
+    func readHTML() -> String? { read(NSPasteboard.PasteboardType.html.rawValue).map { String(decoding: $0, as: UTF8.self) } }
+    func readRTF() -> Data? { read(NSPasteboard.PasteboardType.rtf.rawValue) }
+
+    func writeTransientString(_ text: String) {
+        current = .text(text)
+        realCount += 1
+    }
+
+    /// The user copies something themselves.
+    func userCopies(_ text: String) {
+        current = .text(text)
+        realCount += 1
+    }
+
+    /// A copy shortcut placing the selection on the pasteboard.
+    func placeSelection(_ text: String, html: String?) {
+        var entries = [TypedData(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(text.utf8))]
+        if let html {
+            entries.append(TypedData(type: NSPasteboard.PasteboardType.html.rawValue, data: Data(html.utf8)))
+        }
+        current = PasteboardSnapshot(items: [entries])
+        realCount += 1
+        lagReads = copyLagPolls
+    }
+
+    func recordPaste() {
+        pasted.append(readString() ?? "")
+    }
+
+    private func read(_ type: String) -> Data? {
+        current.items.first?.first(where: { $0.type == type })?.data
+    }
+}
+
+@MainActor
+final class FakeKeyboard: KeyboardSimulating {
+    private let log: EventLog
+    private let pasteboard: FakePasteboard
+    var selection: String?
+    var selectionHTML: String?
+
+    init(log: EventLog, pasteboard: FakePasteboard, selection: String?, selectionHTML: String?) {
+        self.log = log
+        self.pasteboard = pasteboard
+        self.selection = selection
+        self.selectionHTML = selectionHTML
+    }
+
+    func waitForModifierRelease() async { log.append("waitModifiers") }
+
+    func sendCopy() {
+        log.append("copy")
+        if let selection { pasteboard.placeSelection(selection, html: selectionHTML) }
+    }
+
+    func sendPaste() {
+        log.append("paste")
+        pasteboard.recordPaste()
+    }
+}
+
+@MainActor
+final class FakeInspector: TargetInspecting {
+    private var queue: [TargetSnapshot]
+    private let fallback: TargetSnapshot?
+
+    init(targets: [TargetSnapshot]) {
+        self.queue = targets
+        self.fallback = targets.last
+    }
+
+    func currentTarget() -> TargetSnapshot? {
+        queue.isEmpty ? fallback : queue.removeFirst()
+    }
+}
+
+struct FakeRewriter: RewriteService {
+    let body: @Sendable (String) async throws(RewriteError) -> String
+    func rewrite(draft: String) async throws(RewriteError) -> String { try await body(draft) }
+}
+
+@MainActor
+final class FakeNotifier: Notifying {
+    private(set) var notices: [Notice] = []
+    func notify(_ notice: Notice) { notices.append(notice) }
+}
+
+@MainActor
+final class AsyncGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
+@MainActor
+final class HookHolder {
+    var hook: (@MainActor () -> Void)?
+}
+
+@MainActor
+final class Harness {
+    let log = EventLog()
+    let pasteboard: FakePasteboard
+    let notifier = FakeNotifier()
+    let flow: RephraseFlow
+    private let hookHolder = HookHolder()
+
+    /// Runs inside the rewrite call, after "rewrite" is logged.
+    var duringRewrite: (@MainActor () -> Void)? {
+        get { hookHolder.hook }
+        set { hookHolder.hook = newValue }
+    }
+
+    var entries: [String] { log.entries }
+
+    init(
+        clipboard: String,
+        selection: String?,
+        selectionHTML: String? = nil,
+        copyLagPolls: Int = 0,
+        targets: [TargetSnapshot] = [TargetSnapshot(processID: 1, window: nil, focusedElement: nil)],
+        trusted: Bool = true,
+        rewrite: @escaping @Sendable (String) async throws(RewriteError) -> String
+    ) {
+        let log = self.log
+        let pasteboard = FakePasteboard(log: log, initial: .text(clipboard), copyLagPolls: copyLagPolls)
+        self.pasteboard = pasteboard
+        let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML)
+        let holder = hookHolder
+        let rewriter = FakeRewriter { draft throws(RewriteError) in
+            await MainActor.run {
+                log.append("rewrite")
+                holder.hook?()
+            }
+            return try await rewrite(draft)
+        }
+        self.flow = RephraseFlow(
+            keyboard: keyboard,
+            pasteboard: pasteboard,
+            inspector: FakeInspector(targets: targets),
+            rewriter: rewriter,
+            notifier: notifier,
+            isTrusted: { trusted },
+            sleep: { duration in
+                await MainActor.run { log.append("sleep(\(duration))") }
+            },
+            timing: .standard
+        )
+    }
+}
