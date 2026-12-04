@@ -13,3 +13,7 @@ import Testing
     #expect(Notice.configWarning("kein gültiges JSON").message
         == "config.json: kein gültiges JSON. Für ungültige Angaben gelten die Standardwerte.")
 }
+@Test func pasteboardAccessNoticeNamesTheSetting() {
+    #expect(Notice.pasteboardAccessNeeded.message
+        == "Rephrase braucht dauerhaften Zugriff auf die Zwischenablage. In Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen.")
+}

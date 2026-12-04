@@ -8,6 +8,16 @@ struct SystemPasteboard: PasteboardAccess {
 
     var changeCount: Int { NSPasteboard.general.changeCount }
 
+    var accessDenied: Bool {
+        if #available(macOS 15.4, *) {
+            return NSPasteboard.general.accessBehavior == .alwaysDeny
+        }
+        return false
+    }
+
+    /// Reads only the types, which does not ask for clipboard access.
+    var hasContent: Bool { !(NSPasteboard.general.types ?? []).isEmpty }
+
     func snapshot() -> PasteboardSnapshot { .capture(.general) }
     func restore(_ snapshot: PasteboardSnapshot) { snapshot.restore(to: .general) }
 

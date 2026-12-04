@@ -58,5 +58,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             notifier.notify(.hotkeyUnavailable)
         }
+        if Self.lacksPermanentPasteboardAccess() {
+            notifier.notify(.pasteboardAccessNeeded)
+        }
+    }
+
+    /// Clipboard privacy, macOS 15.4+. An app that never read the clipboard reports `.default` and is
+    /// not listed in System Settings. One discarded read makes the system ask now instead of in the
+    /// middle of the first run, and lists Rephrase. What it reads is dropped at once, never kept or logged.
+    private static func lacksPermanentPasteboardAccess() -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        let pasteboard = NSPasteboard.general
+        if pasteboard.accessBehavior == .default {
+            _ = pasteboard.data(forType: .string)
+        }
+        return pasteboard.accessBehavior != .alwaysAllow
     }
 }

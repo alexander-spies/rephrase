@@ -10,6 +10,10 @@ public protocol KeyboardSimulating {
 @MainActor
 public protocol PasteboardAccess {
     var changeCount: Int { get }
+    /// The user set clipboard access for Rephrase to "always deny" (macOS 15.4+): every read fails.
+    var accessDenied: Bool { get }
+    /// The pasteboard reports at least one type. Reading the types needs no clipboard access.
+    var hasContent: Bool { get }
     func snapshot() -> PasteboardSnapshot
     func restore(_ snapshot: PasteboardSnapshot)
     func readString() -> String?
@@ -96,6 +100,7 @@ public final class RephraseFlow {
     public func run() async -> RunOutcome {
         if isBusy { return .ignoredBusy }
         guard isTrusted() else { return abort(.accessibilityMissing) }
+        guard !pasteboard.accessDenied else { return abort(.pasteboardAccessNeeded) }
 
         isBusy = true
         defer { isBusy = false }
@@ -103,6 +108,10 @@ public final class RephraseFlow {
 
         await keyboard.waitForModifierRelease()
         let saved = pasteboard.snapshot()
+        // Types but no data: reading was refused. Restoring this snapshot would wipe the clipboard.
+        if saved.items.allSatisfy(\.isEmpty) && pasteboard.hasContent {
+            return abort(.pasteboardAccessNeeded)
+        }
         let before = pasteboard.changeCount
         keyboard.sendCopy()
 

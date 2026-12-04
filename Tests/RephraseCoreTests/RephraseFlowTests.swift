@@ -94,6 +94,34 @@ struct RephraseFlowTests {
         #expect(!h.flow.isBusy)
     }
 
+    @Test func deniedClipboardAccessStopsBeforeTouchingAnything() async {
+        let h = Harness(
+            clipboard: "OLD", selection: "x", accessDenied: true,
+            rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.pasteboardAccessNeeded))
+        #expect(h.entries.isEmpty)
+        #expect(h.notifier.notices == [.pasteboardAccessNeeded])
+        #expect(h.pasteboard.current == .text("OLD") && h.pasteboard.pasted.isEmpty)
+    }
+
+    @Test func lossySnapshotAbortsWithoutCopyingOrRestoring() async {
+        let h = Harness(
+            clipboard: "OLD", selection: "x", lossySnapshot: true,
+            rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.pasteboardAccessNeeded))
+        #expect(!h.entries.contains("copy") && !h.entries.contains("restore"))
+        #expect(h.notifier.notices == [.pasteboardAccessNeeded])
+        #expect(h.pasteboard.current == .text("OLD") && h.pasteboard.pasted.isEmpty)
+    }
+
+    @Test func emptyClipboardIsNotLossyAndIsRestoredEmpty() async {
+        let h = Harness(clipboard: nil, selection: "x", rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.pasteboard.pasted == ["y"])
+        #expect(h.pasteboard.current == PasteboardSnapshot(items: []))
+        #expect(h.notifier.notices.isEmpty)
+    }
+
     @Test func missingAccessibilityStopsImmediately() async {
         let h = Harness(clipboard: "OLD", selection: "x", trusted: false, rewrite: { _ in "y" })
         #expect(await h.flow.run() == .aborted(.accessibilityMissing))

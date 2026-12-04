@@ -16,6 +16,7 @@ public enum Notice: Equatable, Sendable {
     case hotkeyUnavailable
     case supportFolderUnavailable
     case loginItemFailed(String)
+    case pasteboardAccessNeeded
 
     public var message: String {
         switch self {
@@ -47,6 +48,8 @@ public enum Notice: Equatable, Sendable {
             "Support-Ordner ließ sich nicht anlegen. Rephrase nutzt den eingebauten Prompt und die Standardwerte."
         case .loginItemFailed(let detail):
             "„Beim Login starten“ ließ sich nicht umstellen: \(detail)"
+        case .pasteboardAccessNeeded:
+            "Rephrase braucht dauerhaften Zugriff auf die Zwischenablage. In Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen."
         }
     }
 }
