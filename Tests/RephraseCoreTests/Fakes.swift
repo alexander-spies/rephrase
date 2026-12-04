@@ -18,22 +18,26 @@ final class EventLog {
 final class FakePasteboard: PasteboardAccess {
     private let log: EventLog
     private let copyLagPolls: Int
+    private let stringLagPolls: Int
     private let lossySnapshot: Bool
     let accessDenied: Bool
     private var realCount = 0
     private var lagReads = 0
+    private var stringLagReads = 0
     private(set) var current: PasteboardSnapshot
     private(set) var pasted: [String] = []
 
     /// - copyLagPolls: the copy's count change is visible only from the n-th `changeCount` read.
+    /// - stringLagPolls: the copied string is readable only from the n-th `readString()` after the copy.
     /// - lossySnapshot: reads are refused, so `snapshot()` keeps the items but none of their data.
     init(
-        log: EventLog, initial: PasteboardSnapshot, copyLagPolls: Int = 0,
+        log: EventLog, initial: PasteboardSnapshot, copyLagPolls: Int = 0, stringLagPolls: Int = 0,
         accessDenied: Bool = false, lossySnapshot: Bool = false
     ) {
         self.log = log
         self.current = initial
         self.copyLagPolls = copyLagPolls
+        self.stringLagPolls = stringLagPolls
         self.accessDenied = accessDenied
         self.lossySnapshot = lossySnapshot
     }
@@ -59,7 +63,14 @@ final class FakePasteboard: PasteboardAccess {
         replace(with: snapshot)
     }
 
-    func readString() -> String? { read(NSPasteboard.PasteboardType.string.rawValue).map { String(decoding: $0, as: UTF8.self) } }
+    func readString() -> String? {
+        if stringLagReads > 1 {
+            stringLagReads -= 1
+            return nil
+        }
+        stringLagReads = 0
+        return read(NSPasteboard.PasteboardType.string.rawValue).map { String(decoding: $0, as: UTF8.self) }
+    }
     func readHTML() -> String? { read(NSPasteboard.PasteboardType.html.rawValue).map { String(decoding: $0, as: UTF8.self) } }
     func readRTF() -> Data? { read(NSPasteboard.PasteboardType.rtf.rawValue) }
 
@@ -80,11 +91,13 @@ final class FakePasteboard: PasteboardAccess {
         }
         replace(with: PasteboardSnapshot(items: [entries]))
         lagReads = copyLagPolls
+        stringLagReads = stringLagPolls
     }
 
     private func replace(with snapshot: PasteboardSnapshot) {
         current = snapshot
         realCount += 1
+        stringLagReads = 0
     }
 
     func recordPaste() {
@@ -193,6 +206,7 @@ final class Harness {
         selection: String?,
         selectionHTML: String? = nil,
         copyLagPolls: Int = 0,
+        stringLagPolls: Int = 0,
         accessDenied: Bool = false,
         lossySnapshot: Bool = false,
         targets: [TargetSnapshot] = [TargetSnapshot(processID: 1, window: nil, focusedElement: nil)],
@@ -202,7 +216,7 @@ final class Harness {
         let log = self.log
         let pasteboard = FakePasteboard(
             log: log, initial: clipboard.map(PasteboardSnapshot.text) ?? PasteboardSnapshot(items: []),
-            copyLagPolls: copyLagPolls,
+            copyLagPolls: copyLagPolls, stringLagPolls: stringLagPolls,
             accessDenied: accessDenied, lossySnapshot: lossySnapshot)
         self.pasteboard = pasteboard
         let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML)

@@ -45,7 +45,7 @@ public struct FlowTiming: Sendable {
 
     public static let standard = FlowTiming(
         copyPollInterval: .milliseconds(20),
-        copyTimeout: .milliseconds(600),
+        copyTimeout: .seconds(1),
         restoreDelay: .milliseconds(400)
     )
 }
@@ -116,17 +116,27 @@ public final class RephraseFlow {
         keyboard.sendCopy()
 
         // Count-based on purpose: the number of polls does not depend on the wall clock.
+        // A changed count is not enough: some apps (WebKit) declare the types first, which
+        // bumps the count, and deliver each type's data afterwards.
         var copied = false
+        var textLanded = false
         for _ in 0..<Int(timing.copyTimeout / timing.copyPollInterval) {
             await sleep(timing.copyPollInterval)
-            if pasteboard.changeCount != before {
-                copied = true
+            copied = copied || pasteboard.changeCount != before
+            if copied && pasteboard.readString() != nil {
+                textLanded = true
                 break
             }
         }
         // Nothing was copied: the user's clipboard was never touched.
         guard copied else { return abort(.nothingSelected) }
+        guard textLanded else {
+            pasteboard.restore(saved)
+            return abort(.nothingSelected)
+        }
 
+        // HTML and RTF may land just after the plain text.
+        await sleep(timing.copyPollInterval)
         let draft = pasteboard.readString() ?? ""
         let findings = RichContentDetector.inspect(html: pasteboard.readHTML(), rtf: pasteboard.readRTF())
         pasteboard.restore(saved)

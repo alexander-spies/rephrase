@@ -94,6 +94,40 @@ struct RephraseFlowTests {
         #expect(!h.flow.isBusy)
     }
 
+    @Test func toleratesCopyLandingAtTheEndOfTheOneSecondBudget() async {
+        #expect(FlowTiming.standard.copyTimeout == .seconds(1))
+        let h = Harness(clipboard: "OLD", selection: "x", copyLagPolls: 50, rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+    }
+
+    @Test func waitsForTextThatLandsAfterTheCountChanged() async {
+        let h = Harness(clipboard: "OLD", selection: "hallo", stringLagPolls: 3, rewrite: { _ in "hello" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.flow.lastOriginal == "hallo")
+        #expect(h.pasteboard.pasted == ["hello"] && h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices.isEmpty)
+    }
+
+    @Test func textThatNeverLandsAbortsAfterTheBudgetAndRestoresClipboard() async {
+        let h = Harness(
+            clipboard: "OLD", selection: "hallo", stringLagPolls: .max,
+            rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.nothingSelected))
+        let timing = FlowTiming.standard
+        let polls = h.entries.filter { $0 == "sleep(\(timing.copyPollInterval))" }.count
+        #expect(polls == Int(timing.copyTimeout / timing.copyPollInterval))
+        #expect(h.entries.filter { $0 == "restore" }.count == 1)
+        #expect(h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices == [.nothingSelected])
+    }
+
+    @Test func readsRichContentOnePollAfterTheTextLanded() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        _ = await h.flow.run()
+        let poll = "sleep(\(FlowTiming.standard.copyPollInterval))"
+        #expect(Array(h.entries.prefix(5)) == ["waitModifiers", "copy", poll, poll, "restore"])
+    }
+
     @Test func deniedClipboardAccessStopsBeforeTouchingAnything() async {
         let h = Harness(
             clipboard: "OLD", selection: "x", accessDenied: true,
