@@ -27,6 +27,8 @@ final class FeedbackHUD {
         stack.alignment = .centerY
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        // Without this, the stack drops its vertical insets next to a wrapping label.
+        stack.setHuggingPriority(.defaultHigh, for: .vertical)
         stack.translatesAutoresizingMaskIntoConstraints = false
         effect.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -39,7 +41,10 @@ final class FeedbackHUD {
     }
 
     func runStarted() {
-        apply { $0.runStarted() }
+        // A run's hint belongs at the current pointer, even if a notice is still showing.
+        expiry?.cancel()
+        expiry = nil
+        apply(reanchor: true) { $0.runStarted() }
     }
 
     func runEnded() {
@@ -58,13 +63,13 @@ final class FeedbackHUD {
 
     // MARK: - Rendering
 
-    private func apply(_ change: (inout HUDState) -> Void) {
+    private func apply(reanchor: Bool = false, _ change: (inout HUDState) -> Void) {
         let wasHidden = state.content == .hidden
         change(&state)
-        render(wasHidden: wasHidden)
+        render(wasHidden: wasHidden, reanchor: reanchor)
     }
 
-    private func render(wasHidden: Bool) {
+    private func render(wasHidden: Bool, reanchor: Bool) {
         switch state.content {
         case .hidden:
             hide()
@@ -75,7 +80,7 @@ final class FeedbackHUD {
             spinner.isIndeterminate = true
             spinner.startAnimation(nil)
             setContent([spinner, label("Rephrase arbeitet …")])
-            show(wasHidden: wasHidden)
+            show(wasHidden: wasHidden, reanchor: reanchor)
         case .notice(let text):
             let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage())
             icon.contentTintColor = .systemYellow
@@ -85,7 +90,7 @@ final class FeedbackHUD {
             message.lineBreakMode = .byWordWrapping
             message.preferredMaxLayoutWidth = 360
             setContent([icon, message])
-            show(wasHidden: wasHidden)
+            show(wasHidden: wasHidden, reanchor: reanchor)
         }
     }
 
@@ -106,8 +111,8 @@ final class FeedbackHUD {
         panel.setContentSize(stack.fittingSize)
     }
 
-    private func show(wasHidden: Bool) {
-        if wasHidden || anchor == nil { anchor = NSEvent.mouseLocation }
+    private func show(wasHidden: Bool, reanchor: Bool) {
+        if wasHidden || reanchor || anchor == nil { anchor = NSEvent.mouseLocation }
         let mouse = anchor ?? NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         if let visibleFrame = screen?.visibleFrame {
