@@ -25,6 +25,24 @@ struct RephraseFlowTests {
         #expect(tail == ["paste", "sleep(\(FlowTiming.standard.restoreDelay))", "restore"])
     }
 
+    @Test func slowPasteGetsTheResultNotTheOldClipboard() async {
+        let h = Harness(clipboard: "OLD", selection: "x", pasteLag: .milliseconds(700), rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+        h.pasteboard.advance(by: .seconds(60))  // a target app that never caught up would paste now
+        #expect(h.pasteboard.pasted == ["y"])
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
+    @Test func pasteThatIsNeverReadRestoresAfterThePasteTimeout() async {
+        let h = Harness(clipboard: "OLD", selection: "x", pasteLag: .seconds(3600), rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+        let timing = FlowTiming.standard
+        let polls = Array(repeating: "sleep(\(timing.copyPollInterval))", count: 150)
+        #expect(timing.pasteTimeout == .seconds(3))
+        #expect(Array(h.entries.drop(while: { $0 != "paste" })) == ["paste"] + polls + ["sleep(\(timing.restoreDelay))", "restore"])
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
     @Test func toleratesSlowCopy() async {
         let h = Harness(clipboard: "OLD", selection: "x", copyLagPolls: 5, rewrite: { _ in "y" })
         #expect(await h.flow.run() == .replaced)

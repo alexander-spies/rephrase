@@ -20,6 +20,8 @@ public protocol PasteboardAccess {
     func readHTML() -> String?
     func readRTF() -> Data?
     func writeTransientString(_ text: String)
+    /// Another app has fetched the text of the last `writeTransientString`.
+    var transientStringWasRead: Bool { get }
 }
 
 @MainActor
@@ -35,17 +37,20 @@ public protocol Notifying {
 public struct FlowTiming: Sendable {
     public var copyPollInterval: Duration
     public var copyTimeout: Duration
+    public var pasteTimeout: Duration
     public var restoreDelay: Duration
 
-    public init(copyPollInterval: Duration, copyTimeout: Duration, restoreDelay: Duration) {
+    public init(copyPollInterval: Duration, copyTimeout: Duration, pasteTimeout: Duration, restoreDelay: Duration) {
         self.copyPollInterval = copyPollInterval
         self.copyTimeout = copyTimeout
+        self.pasteTimeout = pasteTimeout
         self.restoreDelay = restoreDelay
     }
 
     public static let standard = FlowTiming(
         copyPollInterval: .milliseconds(20),
         copyTimeout: .seconds(1),
+        pasteTimeout: .seconds(3),
         restoreDelay: .milliseconds(400)
     )
 }
@@ -161,6 +166,11 @@ public final class RephraseFlow {
         let restoreTarget = isLossy(again) ? saved : again
         pasteboard.writeTransientString(result)
         keyboard.sendPaste()
+        // Restoring before a slow target app has fetched the result would make it paste the old clipboard.
+        for _ in 0..<Int(timing.pasteTimeout / timing.copyPollInterval) {
+            if pasteboard.transientStringWasRead { break }
+            await sleep(timing.copyPollInterval)
+        }
         await sleep(timing.restoreDelay)
         pasteboard.restore(restoreTarget)
 

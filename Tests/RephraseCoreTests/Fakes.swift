@@ -26,6 +26,9 @@ final class FakePasteboard: PasteboardAccess {
     private var stringLagReads = 0
     private(set) var current: PasteboardSnapshot
     private(set) var pasted: [String] = []
+    private(set) var transientStringWasRead = false
+    /// Fake time left until the target app handles a pending ⌘V.
+    private var pendingPaste: Duration?
 
     /// - copyLagPolls: the copy's count change is visible only from the n-th `changeCount` read.
     /// - stringLagPolls: the copied string is readable only from the n-th `readString()` after the copy.
@@ -105,10 +108,25 @@ final class FakePasteboard: PasteboardAccess {
         realCount += 1
         stringLagReads = 0
         unreadable = false
+        transientStringWasRead = false
     }
 
-    func recordPaste() {
+    /// The target app handles ⌘V once `lag` of fake time has passed, and reads whatever is on the pasteboard then.
+    func schedulePaste(after lag: Duration) {
+        pendingPaste = lag
+        advance(by: .zero)
+    }
+
+    /// Fake time passes, e.g. while the flow sleeps.
+    func advance(by duration: Duration) {
+        guard let remaining = pendingPaste else { return }
+        guard remaining <= duration else {
+            pendingPaste = remaining - duration
+            return
+        }
+        pendingPaste = nil
         pasted.append(readString() ?? "")
+        transientStringWasRead = true
     }
 
     private func read(_ type: String) -> Data? {
@@ -120,14 +138,16 @@ final class FakePasteboard: PasteboardAccess {
 final class FakeKeyboard: KeyboardSimulating {
     private let log: EventLog
     private let pasteboard: FakePasteboard
+    private let pasteLag: Duration
     var selection: String?
     var selectionHTML: String?
 
-    init(log: EventLog, pasteboard: FakePasteboard, selection: String?, selectionHTML: String?) {
+    init(log: EventLog, pasteboard: FakePasteboard, selection: String?, selectionHTML: String?, pasteLag: Duration) {
         self.log = log
         self.pasteboard = pasteboard
         self.selection = selection
         self.selectionHTML = selectionHTML
+        self.pasteLag = pasteLag
     }
 
     func waitForModifierRelease() async { log.append("waitModifiers") }
@@ -139,7 +159,7 @@ final class FakeKeyboard: KeyboardSimulating {
 
     func sendPaste() {
         log.append("paste")
-        pasteboard.recordPaste()
+        pasteboard.schedulePaste(after: pasteLag)
     }
 }
 
@@ -214,6 +234,7 @@ final class Harness {
         selectionHTML: String? = nil,
         copyLagPolls: Int = 0,
         stringLagPolls: Int = 0,
+        pasteLag: Duration = .zero,
         accessDenied: Bool = false,
         lossySnapshot: Bool = false,
         targets: [TargetSnapshot] = [TargetSnapshot(processID: 1, window: nil, focusedElement: nil)],
@@ -226,7 +247,7 @@ final class Harness {
             copyLagPolls: copyLagPolls, stringLagPolls: stringLagPolls,
             accessDenied: accessDenied, lossySnapshot: lossySnapshot)
         self.pasteboard = pasteboard
-        let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML)
+        let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML, pasteLag: pasteLag)
         let holder = hookHolder
         let rewriter = FakeRewriter { draft throws(RewriteError) in
             await MainActor.run {
@@ -243,7 +264,10 @@ final class Harness {
             notifier: notifier,
             isTrusted: { trusted },
             sleep: { duration in
-                await MainActor.run { log.append("sleep(\(duration))") }
+                await MainActor.run {
+                    log.append("sleep(\(duration))")
+                    pasteboard.advance(by: duration)
+                }
             },
             timing: .standard
         )
