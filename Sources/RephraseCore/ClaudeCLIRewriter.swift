@@ -3,6 +3,7 @@ import Synchronization
 
 public enum RewriteError: Error, Equatable, Sendable {
     case claudeNotFound
+    case untrustedExecutable(path: String)
     case notLoggedIn
     case timedOut
     case emptyResponse
@@ -19,6 +20,7 @@ public struct ClaudeCLIRewriter: RewriteService {
     private let timeout: Duration
     private let workingDirectory: URL
     private let baseEnvironment: [String: String]
+    private let verify: @Sendable (URL) -> Bool
     private let systemPrompt: @Sendable () -> String
 
     public init(
@@ -27,6 +29,7 @@ public struct ClaudeCLIRewriter: RewriteService {
         timeout: Duration,
         workingDirectory: URL,
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        verify: @escaping @Sendable (URL) -> Bool = ClaudeSignature.isAnthropic,
         systemPrompt: @escaping @Sendable () -> String
     ) {
         self.executable = executable
@@ -34,6 +37,7 @@ public struct ClaudeCLIRewriter: RewriteService {
         self.timeout = timeout
         self.workingDirectory = workingDirectory
         self.baseEnvironment = baseEnvironment
+        self.verify = verify
         self.systemPrompt = systemPrompt
     }
 
@@ -53,9 +57,12 @@ public struct ClaudeCLIRewriter: RewriteService {
 
     public func rewrite(draft: String) async throws(RewriteError) -> String {
         guard let executable else { throw .claudeNotFound }
+        // Launch the file that was checked: a symlink could be re-pointed in between.
+        let checked = executable.resolvingSymlinksInPath()
+        guard verify(checked) else { throw .untrustedExecutable(path: checked.path) }
 
         let process = Process()
-        process.executableURL = executable
+        process.executableURL = checked
         // Re-read on every call so edits to the support files apply without a restart.
         process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt())
         process.currentDirectoryURL = workingDirectory

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import RephraseCore
 
@@ -13,10 +14,14 @@ private func fakeClaude(_ body: String) -> URL {
     return url
 }
 
-private func rewriter(_ exe: URL?, system: String = "SYS", timeout: Duration = .seconds(10)) -> ClaudeCLIRewriter {
+private func rewriter(
+    _ exe: URL?, system: String = "SYS", timeout: Duration = .seconds(10),
+    verify: @escaping @Sendable (URL) -> Bool = { _ in true }
+) -> ClaudeCLIRewriter {
     ClaudeCLIRewriter(
         executable: exe, model: "sonnet", timeout: timeout, workingDirectory: tempDir(),
         baseEnvironment: ["FAKE_ARGS": argsFile.path, "FAKE_STDIN": stdinFile.path, "HOME": NSHomeDirectory()],
+        verify: verify,
         systemPrompt: { system })
 }
 
@@ -67,6 +72,32 @@ private func lines(_ url: URL) throws -> [String] {
 
     @Test func nonLaunchableExecutableIsClaudeNotFound() async {
         await #expect(throws: RewriteError.claudeNotFound) { try await rewriter(URL(filePath: "/nonexistent/claude")).rewrite(draft: "x") }
+    }
+
+    @Test func refusesAnExecutableThatFailsVerification() async {
+        let ran = tempDir().appending(path: "ran")
+        let exe = fakeClaude("touch '\(ran.path)'; echo hi")
+        await #expect(throws: RewriteError.untrustedExecutable(path: exe.path)) {
+            try await rewriter(exe, verify: { _ in false }).rewrite(draft: "x")
+        }
+        #expect(!FileManager.default.fileExists(atPath: ran.path))
+    }
+
+    @Test func verifiesAndLaunchesTheFileBehindASymlink() async throws {
+        let real = fakeClaude("cat >/dev/null; echo verified")
+        let swapped = fakeClaude("cat >/dev/null; echo swapped")
+        let link = tempDir().appending(path: "claude")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let checked = Mutex<[String]>([])
+        // Re-points the link between the check and the launch, as an attacker racing the check would.
+        let out = try await rewriter(link, verify: { url in
+            checked.withLock { $0.append(url.path) }
+            try? FileManager.default.removeItem(at: link)
+            try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: swapped)
+            return true
+        }).rewrite(draft: "x")
+        #expect(out == "verified")
+        #expect(checked.withLock { $0 } == [real.path])
     }
 
     @Test func handlesLargeOutputWithoutDeadlock() async throws {

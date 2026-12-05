@@ -13,7 +13,7 @@ Rephrase is a menu bar app for macOS. You select text in any app and press a sho
 
 - macOS 15 or later and Xcode (installed at `/Applications/Xcode.app`).
 - Recommended: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, because the Command Line Tools on this Mac are broken. The Makefile sets `DEVELOPER_DIR` itself and works without it.
-- Claude Code is installed and logged in with the team account (start `claude`, then run `/login`).
+- Claude Code is installed and logged in with the team account (start `claude`, then run `/login`). Rephrase only runs a `claude` that Anthropic signed, such as the Homebrew cask (`brew install --cask claude-code`).
 
 ## 3. Create a signing certificate (once)
 
@@ -93,6 +93,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase. | Do just that. If Rephrase isn't listed there, restart it and answer the macOS prompt. After that it shows up in the list. |
 | No text selected. | Select some text, then press the shortcut. |
 | Claude Code not found. Set its path as claudePath in config.json. | Run `which claude` in Terminal, put the path into `config.json` as `claudePath` and restart Rephrase. |
+| … isn't Claude Code signed by Anthropic, so Rephrase won't run it. | Install Claude Code from Anthropic, e.g. `brew install --cask claude-code`, and point `claudePath` at it or remove `claudePath`. If you didn't change anything, something replaced that file: find out what before you continue. |
 | Claude Code is not logged in. Start claude in Terminal and run /login. | Do just that. |
 | Claude didn't answer in time. Your text is unchanged. | Try again, or raise `timeoutSeconds` in `config.json`. |
 | Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check the prompt. |

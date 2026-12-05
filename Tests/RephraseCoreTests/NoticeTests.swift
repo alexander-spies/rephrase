@@ -17,3 +17,7 @@ import Testing
     #expect(Notice.pasteboardAccessNeeded.message
         == "Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase.")
 }
+@Test func untrustedClaudeNoticeNamesThePath() {
+    #expect(Notice.claudeUntrusted("/opt/homebrew/bin/claude").message
+        == "/opt/homebrew/bin/claude isn't Claude Code signed by Anthropic, so Rephrase won't run it.")
+}

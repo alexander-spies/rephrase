@@ -82,6 +82,12 @@ struct RephraseFlowTests {
         #expect(h.notifier.notices == [.failed("boom")])
     }
 
+    @Test func untrustedExecutableNamesThePath() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .untrustedExecutable(path: "/x/claude") })
+        #expect(await h.flow.run() == .aborted(.claudeUntrusted("/x/claude")))
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
     @Test func targetChangeHoldsResultAndRestoresClipboard() async {
         let h = Harness(
             clipboard: "OLD", selection: "x",
