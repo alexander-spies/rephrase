@@ -12,7 +12,7 @@ import Testing
 }
 
 @Test func commentOnlyExamplesCountAsEmpty() {
-    #expect(PromptBuilder.systemPrompt(basePrompt: "BASE", examples: "<!-- Hier 5–10 Nachrichten einfügen -->\n") == "BASE")
+    #expect(PromptBuilder.systemPrompt(basePrompt: "BASE", examples: "<!-- Paste 5–10 messages here -->\n") == "BASE")
 }
 
 @Test func userMessageWrapsDraftVerbatim() {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut build/Rephrase.app und signiert sie. Mit --install wird sie nach ~/Applications installiert und gestartet.
+# Builds build/Rephrase.app and signs it. With --install it also installs the app to ~/Applications and launches it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +14,7 @@ INSTALL=0
 for arg in "$@"; do
     case "$arg" in
         --install) INSTALL=1 ;;
-        *) echo "Unbekanntes Argument: $arg (erlaubt: --install)" >&2; exit 2 ;;
+        *) echo "Unknown argument: $arg (allowed: --install)" >&2; exit 2 ;;
     esac
 done
 
@@ -26,19 +26,19 @@ mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/Rephrase" "$APP/Contents/MacOS/Rephrase"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
-# Ohne -v: ein selbst signiertes Zertifikat gilt als nicht vertrauenswürdig und fehlt in der "valid only"-Liste.
+# No -v: a self-signed certificate counts as untrusted and is missing from the "valid only" list.
 if security find-identity -p codesigning | grep -F "\"$IDENTITY\"" >/dev/null; then
     codesign --force --options runtime --sign "$IDENTITY" "$APP"
-    echo "Signiert mit \"$IDENTITY\"."
+    echo "Signed with \"$IDENTITY\"."
 else
     codesign --force --options runtime --sign - "$APP"
     echo "" >&2
-    echo "!!! WARNUNG: Identität \"$IDENTITY\" nicht gefunden, ad hoc signiert." >&2
-    echo "!!! Berechtigung ‚Bedienungshilfen‘ muss nach jedem Build neu erteilt werden, siehe README" >&2
+    echo "!!! WARNING: identity \"$IDENTITY\" not found, signed ad hoc." >&2
+    echo "!!! Accessibility permission has to be granted again after every build, see README" >&2
     echo "" >&2
 fi
 
-echo "Gebaut: $APP"
+echo "Built: $APP"
 
 if [ "$INSTALL" -eq 1 ]; then
     DEST="$HOME/Applications/Rephrase.app"
@@ -47,5 +47,5 @@ if [ "$INSTALL" -eq 1 ]; then
     rm -rf "$DEST"
     cp -R "$APP" "$DEST"
     open "$DEST"
-    echo "Installiert und gestartet: $DEST"
+    echo "Installed and launched: $DEST"
 fi

@@ -11,10 +11,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private weak var notifier: UserNotifier?
 
     private let messageItem = NSMenuItem()
-    private let copyOriginalItem = NSMenuItem(title: "Letztes Original kopieren", action: #selector(copyLastOriginal), keyEquivalent: "")
-    private let copyResultItem = NSMenuItem(title: "Letztes Ergebnis kopieren", action: #selector(copyLastResult), keyEquivalent: "")
-    private let accessibilityItem = NSMenuItem(title: "Bedienungshilfen erlauben …", action: #selector(requestAccessibility), keyEquivalent: "")
-    private let loginItem = NSMenuItem(title: "Beim Login starten", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+    private let copyOriginalItem = NSMenuItem(title: "Copy Last Original", action: #selector(copyLastOriginal), keyEquivalent: "")
+    private let copyResultItem = NSMenuItem(title: "Copy Last Result", action: #selector(copyLastResult), keyEquivalent: "")
+    private let accessibilityItem = NSMenuItem(title: "Allow Accessibility…", action: #selector(requestAccessibility), keyEquivalent: "")
+    private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
 
     private var isBusy = false
     private var isWarning = false
@@ -30,9 +30,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         messageItem.isEnabled = false
         messageItem.isHidden = true
-        let hotkeyItem = NSMenuItem(title: "Kürzel: \(hotkey.displayString)", action: nil, keyEquivalent: "")
+        let hotkeyItem = NSMenuItem(title: "Shortcut: \(hotkey.displayString)", action: nil, keyEquivalent: "")
         hotkeyItem.isEnabled = false
-        let quitItem = NSMenuItem(title: "Rephrase beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Rephrase", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApp
 
         let menu = NSMenu()
@@ -43,10 +43,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             copyOriginalItem,
             copyResultItem,
             .separator(),
-            NSMenuItem(title: "Prompt bearbeiten …", action: #selector(editPrompt), keyEquivalent: ""),
-            NSMenuItem(title: "Stilbeispiele bearbeiten …", action: #selector(editExamples), keyEquivalent: ""),
-            NSMenuItem(title: "Einstellungen bearbeiten …", action: #selector(editConfig), keyEquivalent: ""),
-            NSMenuItem(title: "Ordner im Finder zeigen", action: #selector(showFolder), keyEquivalent: ""),
+            NSMenuItem(title: "Edit Prompt…", action: #selector(editPrompt), keyEquivalent: ""),
+            NSMenuItem(title: "Edit Style Examples…", action: #selector(editExamples), keyEquivalent: ""),
+            NSMenuItem(title: "Edit Settings…", action: #selector(editConfig), keyEquivalent: ""),
+            NSMenuItem(title: "Show Folder in Finder", action: #selector(showFolder), keyEquivalent: ""),
             .separator(),
             accessibilityItem,
             loginItem,
@@ -137,8 +137,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func updateIcon() {
         let (symbol, description) =
-            isBusy ? (pulseFilled ? "ellipsis.bubble.fill" : "ellipsis.bubble", "Rephrase arbeitet")
-            : isWarning ? ("exclamationmark.bubble", "Rephrase: Hinweis im Menü")
+            isBusy ? (pulseFilled ? "ellipsis.bubble.fill" : "ellipsis.bubble", "Rephrase is working")
+            : isWarning ? ("exclamationmark.bubble", "Rephrase: notice in menu")
             : ("text.bubble", "Rephrase")
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)
         image?.isTemplate = true

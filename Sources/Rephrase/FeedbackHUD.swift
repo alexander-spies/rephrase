@@ -87,7 +87,7 @@ final class FeedbackHUD {
             spinner.controlSize = .small
             spinner.isIndeterminate = true
             spinner.startAnimation(nil)
-            setContent([spinner, label("Rephrase arbeitet …")])
+            setContent([spinner, label("Rephrasing…")])
             show(wasHidden: wasHidden, reanchor: reanchor)
         case .notice(let text):
             let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage())

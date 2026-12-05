@@ -1,6 +1,6 @@
 import Foundation
 
-/// User-facing messages (German). Shown by the app as notifications.
+/// User-facing messages. Shown by the app as notifications.
 public enum Notice: Equatable, Sendable {
     case accessibilityMissing
     case nothingSelected
@@ -21,35 +21,35 @@ public enum Notice: Equatable, Sendable {
     public var message: String {
         switch self {
         case .accessibilityMissing:
-            "Rephrase braucht die Berechtigung „Bedienungshilfen“. Menü → Bedienungshilfen erlauben …"
+            "Rephrase needs Accessibility permission. Menu → Allow Accessibility…"
         case .nothingSelected:
-            "Kein Text markiert."
+            "No text selected."
         case .claudeNotFound:
-            "Claude Code nicht gefunden. Pfad in config.json unter claudePath eintragen."
+            "Claude Code not found. Set its path as claudePath in config.json."
         case .notLoggedIn:
-            "Claude Code ist nicht eingeloggt. Im Terminal claude starten und /login ausführen."
+            "Claude Code is not logged in. Start claude in Terminal and run /login."
         case .timedOut:
-            "Claude hat nicht rechtzeitig geantwortet. Dein Text ist unverändert."
+            "Claude didn't answer in time. Your text is unchanged."
         case .emptyResponse:
-            "Claude hat keinen Text geliefert. Dein Text ist unverändert."
+            "Claude returned no text. Your text is unchanged."
         case .failed(let detail):
-            "Umformulieren fehlgeschlagen: \(detail)"
+            "Rephrasing failed: \(detail)"
         case .targetChanged:
-            "Fenster gewechselt, nichts eingefügt. Ergebnis im Menü unter „Letztes Ergebnis kopieren“."
+            "Window changed, nothing pasted. The result is in the menu under “Copy Last Result”."
         case .mentionLost:
-            "Mention ist jetzt nur Text, bitte neu setzen."
+            "The mention is plain text now. Please add it again."
         case .formattingLost:
-            "Formatierung ging verloren."
+            "Formatting was lost."
         case .configWarning(let detail):
-            "config.json: \(detail). Für ungültige Angaben gelten die Standardwerte."
+            "config.json: \(detail). Invalid settings fall back to their defaults."
         case .hotkeyUnavailable:
-            "Das Kürzel ist schon belegt. Anderes Kürzel in config.json eintragen und Rephrase neu starten."
+            "That shortcut is already taken. Set a different one in config.json and restart Rephrase."
         case .supportFolderUnavailable:
-            "Support-Ordner ließ sich nicht anlegen. Rephrase nutzt den eingebauten Prompt und die Standardwerte."
+            "Couldn't create the support folder. Rephrase is using the built-in prompt and default settings."
         case .loginItemFailed(let detail):
-            "„Beim Login starten“ ließ sich nicht umstellen: \(detail)"
+            "Couldn't change “Launch at Login”: \(detail)"
         case .pasteboardAccessNeeded:
-            "Rephrase braucht dauerhaften Zugriff auf die Zwischenablage. In Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen."
+            "Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase."
         }
     }
 }

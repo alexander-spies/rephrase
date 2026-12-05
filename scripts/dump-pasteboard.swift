@@ -1,5 +1,5 @@
-// Zeigt, was in der allgemeinen Zwischenablage liegt (Typen je Item, dazu HTML und RTF als Text).
-// Aufruf: DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift scripts/dump-pasteboard.swift
+// Shows what's on the general pasteboard (the types of each item, plus HTML and RTF as text).
+// Usage: DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift scripts/dump-pasteboard.swift
 import AppKit
 
 let pasteboard = NSPasteboard.general
@@ -9,7 +9,7 @@ print("Items: \(items.count)")
 for (index, item) in items.enumerated() {
     print("\n--- Item \(index) ---")
     for type in item.types {
-        print("Typ: \(type.rawValue)")
+        print("Type: \(type.rawValue)")
     }
     for name in ["public.html", "public.rtf"] {
         let type = NSPasteboard.PasteboardType(name)

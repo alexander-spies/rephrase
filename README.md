@@ -1,101 +1,101 @@
 # Rephrase
 
-## 1. Was es tut
+## 1. What it does
 
-Rephrase ist eine Menüleisten-App für macOS. Du markierst Text in einer beliebigen App und drückst ein Tastenkürzel, dann formuliert das lokale Claude Code daraus sauberes Englisch und ersetzt die Markierung damit. Rephrase schickt nie etwas ab und sendet nie Enter.
+Rephrase is a menu bar app for macOS. You select text in any app and press a shortcut. Your local Claude Code turns it into clean English and puts that in place of the selection. Rephrase never sends a message and never presses Enter.
 
-## 2. Voraussetzungen
+## 2. Requirements
 
-- macOS 15 oder neuer und Xcode (installiert unter `/Applications/Xcode.app`).
-- Empfohlen: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, weil die Command Line Tools auf diesem Mac kaputt sind. Das Makefile setzt `DEVELOPER_DIR` selbst und funktioniert auch ohne.
-- Claude Code ist installiert und mit dem Team-Account eingeloggt (`claude` starten, dann `/login`).
+- macOS 15 or later and Xcode (installed at `/Applications/Xcode.app`).
+- Recommended: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, because the Command Line Tools on this Mac are broken. The Makefile sets `DEVELOPER_DIR` itself and works without it.
+- Claude Code is installed and logged in with the team account (start `claude`, then run `/login`).
 
-## 3. Einmalig ein Signatur-Zertifikat anlegen
+## 3. Create a signing certificate (once)
 
-Mit einem festen Zertifikat bleibt die Berechtigung „Bedienungshilfen“ über Neubauten hinweg erhalten.
+With a fixed certificate, the Accessibility permission survives rebuilds.
 
-1. Schlüsselbundverwaltung öffnen → Menü „Schlüsselbundverwaltung“ → Zertifikatsassistent → Zertifikat erstellen …
+1. Open Keychain Access → menu “Keychain Access” → Certificate Assistant → Create a Certificate…
 2. Name: `Rephrase Local Signing`
-3. Identitätstyp: „Selbst signiertes Stammzertifikat“
-4. Zertifikattyp: „Codesignierung“
-5. Erstellen.
+3. Identity Type: “Self Signed Root”
+4. Certificate Type: “Code Signing”
+5. Create.
 
-Das Zertifikat gilt als nicht vertrauenswürdig. Signieren sollte damit trotzdem funktionieren, das Build-Skript findet es auch so. Ohne Zertifikat signiert das Skript ad hoc und warnt laut: Die Berechtigung „Bedienungshilfen“ muss dann nach jedem Build neu erteilt werden. Eine andere Identität wählst du mit der Umgebungsvariable `REPHRASE_SIGN_IDENTITY`.
+macOS marks the certificate as not trusted. Signing with it should work anyway, and the build script finds it regardless. Without a certificate the script signs ad hoc and prints a loud warning, because then you have to grant Accessibility permission again after every build. To sign with a different identity, set the environment variable `REPHRASE_SIGN_IDENTITY`.
 
-## 4. Bauen und installieren
+## 4. Build and install
 
 ```sh
 make install
 ```
 
-Das baut `build/Rephrase.app`, signiert sie, beendet eine laufende Instanz, kopiert die App nach `~/Applications/Rephrase.app` und startet sie. Nur bauen und signieren: `make app`.
+This builds `build/Rephrase.app`, signs it, quits a running instance, copies the app to `~/Applications/Rephrase.app` and launches it. To only build and sign, run `make app`.
 
-Beim ersten Signieren mit dem neuen Zertifikat fragt macOS eventuell, ob `codesign` den Schlüssel aus dem Schlüsselbund verwenden darf. Dann das Schlüsselbund-Passwort (meist das Anmeldepasswort) eingeben und „Immer erlauben“ wählen, sonst kommt die Frage bei jedem Build wieder.
+The first time you sign with the new certificate, macOS may ask whether `codesign` can use the key in your keychain. Enter the keychain password (usually your login password) and choose “Always Allow”. Otherwise the prompt comes back on every build.
 
-## 5. Erster Start
+## 5. First launch
 
-- Berechtigung „Bedienungshilfen“ erteilen (Menü → Bedienungshilfen erlauben …) und Rephrase in den Systemeinstellungen aktivieren. Solange sie fehlt, weist Rephrase beim Start darauf hin.
-- Zugriff auf die Zwischenablage erlauben: macOS fragt beim Start von Rephrase einmal nach. Danach in Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen. Sonst kann macOS beim Kürzel erneut fragen, oder Rephrase bricht ab, ohne die Zwischenablage anzufassen.
-- Mitteilungen erlauben, denn Rephrase meldet Probleme per Mitteilung.
-- Optional im Menü „Beim Login starten“ einschalten.
+- Grant Accessibility permission (menu → Allow Accessibility…) and switch Rephrase on in System Settings. Until you do, Rephrase reminds you at launch.
+- Allow clipboard access. macOS asks once when Rephrase starts. After that, choose “Always Allow” for Rephrase in System Settings → Privacy & Security. If you don't, macOS may ask again when you press the shortcut, or Rephrase gives up without touching the clipboard.
+- Allow notifications. Rephrase reports problems that way.
+- Optional: turn on “Launch at Login” in the menu.
 
-## 6. Benutzung
+## 6. Usage
 
-1. Text markieren.
-2. `⌃⌥K` drücken. Der Hinweis am Mauszeiger zeigt, dass Rephrase arbeitet, und gibt Meldungen aus. Das Menüleisten-Symbol pulsiert währenddessen; danach steht der englische Text an der Stelle der Markierung.
+1. Select text.
+2. Press `⌃⌥K`. A small panel next to the mouse pointer shows that Rephrase is working and displays any notices. The menu bar icon pulses in the meantime. When it's done, the English text sits where your selection was.
 
-Ist das Rephrase-Symbol hinter anderen Menüleisten-Symbolen verborgen, mit gedrückter ⌘-Taste nach rechts ziehen oder unter Systemeinstellungen → Menüleiste (ab macOS 26) andere Symbole ausblenden. Das Menü braucht man für „Letztes Ergebnis kopieren“.
+If other menu bar icons hide the Rephrase icon, ⌘-drag it to the right, or hide some of the other icons in System Settings → Menu Bar (macOS 26 and later). You'll want the menu for “Copy Last Result”.
 
-Menüeinträge:
+Menu items:
 
-- Letztes Original kopieren
-- Letztes Ergebnis kopieren
-- Prompt bearbeiten …
-- Stilbeispiele bearbeiten …
-- Einstellungen bearbeiten …
-- Ordner im Finder zeigen
-- Bedienungshilfen erlauben … (nur sichtbar, solange die Berechtigung fehlt)
-- Beim Login starten
-- Kürzel: ⌃⌥K (nur Anzeige)
-- Rephrase beenden
+- Copy Last Original
+- Copy Last Result
+- Edit Prompt…
+- Edit Style Examples…
+- Edit Settings…
+- Show Folder in Finder
+- Allow Accessibility… (only shown while the permission is missing)
+- Launch at Login
+- Shortcut: ⌃⌥K (display only)
+- Quit Rephrase
 
-Mentions: Beim Ersetzen wird aus einer Mention reiner Text. Also erst umformulieren, dann mentionen.
+Mentions: replacing the text turns a mention into plain text. So rephrase first, then add the mention.
 
-## 7. Anpassen
+## 7. Customizing
 
-Alles liegt in `~/Library/Application Support/Rephrase/`. Bestehende Dateien überschreibt Rephrase nie.
+Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase never overwrites files that already exist.
 
-- `prompt.md`: der System-Prompt (englisch).
-- `examples.md`: Stilbeispiele.
-- `config.json`: Einstellungen, alle Felder optional.
+- `prompt.md`: the system prompt.
+- `examples.md`: style examples.
+- `config.json`: settings, every field optional.
 
-| Feld | Bedeutung | Default |
+| Field | Meaning | Default |
 | --- | --- | --- |
-| `claudePath` | Pfad zu `claude`; ohne Angabe sucht Rephrase an den üblichen Orten | nicht gesetzt |
-| `model` | Claude-Modell | `sonnet` |
-| `timeoutSeconds` | Zeitlimit pro Umformulierung in Sekunden (größer 0 und höchstens 600) | `30` |
-| `hotkey` | Tastenkürzel | `ctrl+option+k` |
+| `claudePath` | Path to `claude`. If unset, Rephrase looks in the usual places | not set |
+| `model` | Claude model | `sonnet` |
+| `timeoutSeconds` | Time limit per rephrase, in seconds (above 0, at most 600) | `30` |
+| `hotkey` | Keyboard shortcut | `ctrl+option+k` |
 
-Beim `hotkey` gilt: Modifier sind `ctrl`/`control`, `opt`/`option`/`alt`, `cmd`/`command` und `shift`, mindestens einer ist Pflicht. Tasten sind `a`–`z`, `0`–`9` und `space`. Beispiel: `cmd+shift+space`.
+For `hotkey`, the modifiers are `ctrl`/`control`, `opt`/`option`/`alt`, `cmd`/`command` and `shift`, and you need at least one. Keys are `a`–`z`, `0`–`9` and `space`. Example: `cmd+shift+space`.
 
-Änderungen an `config.json` brauchen einen Neustart von Rephrase. `prompt.md` und `examples.md` gelten ab der nächsten Umformulierung. Ungültige Felder in `config.json` fallen einzeln auf den Default zurück. Ist die Datei kein gültiges JSON oder enthält sie kein JSON-Objekt, gelten für alle Felder die Defaults.
+Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and `examples.md` apply from the next rephrase on. An invalid field in `config.json` falls back to its default, and the other fields keep their values. If the file isn't valid JSON or doesn't contain a JSON object, every field uses its default.
 
-## 8. Fehlerbehebung
+## 8. Troubleshooting
 
-| Meldung | Abhilfe |
+| Message | Fix |
 | --- | --- |
-| Rephrase braucht die Berechtigung „Bedienungshilfen“. Menü → Bedienungshilfen erlauben … | Menüeintrag wählen und Rephrase in den Systemeinstellungen unter Datenschutz & Sicherheit → Bedienungshilfen aktivieren. Bei ad hoc signierten Builds nach jedem Build neu. |
-| Rephrase braucht dauerhaften Zugriff auf die Zwischenablage. In Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen. | Genau das tun. Fehlt Rephrase dort, Rephrase neu starten und die Rückfrage von macOS beantworten, dann erscheint es in der Liste. |
-| Kein Text markiert. | Text markieren, dann das Kürzel drücken. |
-| Claude Code nicht gefunden. Pfad in config.json unter claudePath eintragen. | `which claude` im Terminal ausführen und den Pfad in `config.json` unter `claudePath` eintragen, dann Rephrase neu starten. |
-| Claude Code ist nicht eingeloggt. Im Terminal claude starten und /login ausführen. | Genau das tun. |
-| Claude hat nicht rechtzeitig geantwortet. Dein Text ist unverändert. | Erneut versuchen oder `timeoutSeconds` in `config.json` erhöhen. |
-| Claude hat keinen Text geliefert. Dein Text ist unverändert. | Erneut versuchen; hilft das nicht, den Prompt prüfen. |
-| Umformulieren fehlgeschlagen: … | Die Meldung nennt den Grund. Meist hilft ein Test von `claude` im Terminal. |
-| Fenster gewechselt, nichts eingefügt. Ergebnis im Menü unter „Letztes Ergebnis kopieren“. | Menü → Letztes Ergebnis kopieren und selbst einfügen. |
-| Mention ist jetzt nur Text, bitte neu setzen. | Die Mention an der Stelle neu eingeben. |
-| Formatierung ging verloren. | Formatierung im Zielfeld neu setzen. |
-| config.json: … Für ungültige Angaben gelten die Standardwerte. | Das genannte Feld in `config.json` korrigieren und Rephrase neu starten. |
-| Das Kürzel ist schon belegt. Anderes Kürzel in config.json eintragen und Rephrase neu starten. | Unter `hotkey` ein freies Kürzel eintragen. |
-| Support-Ordner ließ sich nicht anlegen. Rephrase nutzt den eingebauten Prompt und die Standardwerte. | Rechte an `~/Library/Application Support/` prüfen, dann Rephrase neu starten. |
-| „Beim Login starten“ ließ sich nicht umstellen: … | Die Meldung nennt den Grund. Rephrase sollte aus `~/Applications` oder `/Applications` laufen (`make install` legt es nach `~/Applications`). Sonst unter Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen prüfen. |
+| Rephrase needs Accessibility permission. Menu → Allow Accessibility… | Choose the menu item and switch Rephrase on under System Settings → Privacy & Security → Accessibility. Ad hoc signed builds need this again after every build. |
+| Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase. | Do just that. If Rephrase isn't listed there, restart it and answer the macOS prompt. After that it shows up in the list. |
+| No text selected. | Select some text, then press the shortcut. |
+| Claude Code not found. Set its path as claudePath in config.json. | Run `which claude` in Terminal, put the path into `config.json` as `claudePath` and restart Rephrase. |
+| Claude Code is not logged in. Start claude in Terminal and run /login. | Do just that. |
+| Claude didn't answer in time. Your text is unchanged. | Try again, or raise `timeoutSeconds` in `config.json`. |
+| Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check the prompt. |
+| Rephrasing failed: … | The message names the cause. Running `claude` in Terminal usually tells you more. |
+| Window changed, nothing pasted. The result is in the menu under “Copy Last Result”. | Menu → Copy Last Result, then paste it yourself. |
+| The mention is plain text now. Please add it again. | Type the mention again in that spot. |
+| Formatting was lost. | Reapply the formatting in the target field. |
+| config.json: … Invalid settings fall back to their defaults. | Fix the field the message names in `config.json`, then restart Rephrase. |
+| That shortcut is already taken. Set a different one in config.json and restart Rephrase. | Enter a free shortcut under `hotkey`. |
+| Couldn't create the support folder. Rephrase is using the built-in prompt and default settings. | Check the permissions on `~/Library/Application Support/`, then restart Rephrase. |
+| Couldn't change “Launch at Login”: … | The message names the cause. Rephrase should run from `~/Applications` or `/Applications` (`make install` puts it in `~/Applications`). If it does, check System Settings → General → Login Items & Extensions. |

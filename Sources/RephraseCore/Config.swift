@@ -101,8 +101,8 @@ public struct RephraseConfig: Equatable, Sendable {
         hotkey: try! HotkeySpec.parse(defaultHotkeyText)
     )
 
-    /// Lädt die Konfiguration; ungültige Felder fallen einzeln auf den Default zurück.
-    /// `warning` ist das nackte Detail ohne Schlusspunkt; `Notice.configWarning` ergänzt den Rest.
+    /// Loads the configuration; each invalid field falls back to its own default.
+    /// `warning` is the bare detail without a final period; `Notice.configWarning` adds the rest.
     public static func load(from url: URL) -> (config: RephraseConfig, warning: String?) {
         guard FileManager.default.fileExists(atPath: url.path) else { return (.default, nil) }
 
@@ -110,10 +110,10 @@ public struct RephraseConfig: Equatable, Sendable {
         do {
             object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
         } catch {
-            return (.default, "kein gültiges JSON")
+            return (.default, "not valid JSON")
         }
         guard let dict = object as? [String: Any] else {
-            return (.default, "muss ein JSON-Objekt enthalten")
+            return (.default, "must contain a JSON object")
         }
 
         var config = RephraseConfig.default
@@ -123,14 +123,14 @@ public struct RephraseConfig: Equatable, Sendable {
             if let path = value as? String, !path.isEmpty {
                 config.claudePath = path
             } else {
-                warnings.append("claudePath ist ungültig (erwartet: Text)")
+                warnings.append("claudePath is invalid (expected: text)")
             }
         }
         if let value = dict["model"] {
             if let model = value as? String, !model.isEmpty {
                 config.model = model
             } else {
-                warnings.append("model ist ungültig (erwartet: Text)")
+                warnings.append("model is invalid (expected: text)")
             }
         }
         if let value = dict["timeoutSeconds"] {
@@ -139,14 +139,14 @@ public struct RephraseConfig: Equatable, Sendable {
                number.doubleValue > 0, number.doubleValue <= maxTimeoutSeconds {
                 config.timeoutSeconds = number.doubleValue
             } else {
-                warnings.append("timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
+                warnings.append("timeoutSeconds is invalid (expected: a number above 0 and at most 600)")
             }
         }
         if let value = dict["hotkey"] {
             if let text = value as? String, let spec = try? HotkeySpec.parse(text) {
                 config.hotkey = spec
             } else {
-                warnings.append("hotkey ist ungültig (Beispiel: ctrl+option+k)")
+                warnings.append("hotkey is invalid (example: ctrl+option+k)")
             }
         }
 

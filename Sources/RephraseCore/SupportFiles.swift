@@ -7,7 +7,7 @@ public struct SupportFiles: Sendable {
         self.directory = directory
     }
 
-    /// `~/Library/Application Support/Rephrase`. Legt beim Zugriff nichts an.
+    /// `~/Library/Application Support/Rephrase`. Accessing it creates nothing.
     public static var standard: SupportFiles {
         SupportFiles(
             directory: URL.applicationSupportDirectory
@@ -21,8 +21,8 @@ public struct SupportFiles: Sendable {
 
     private static let examplesTemplate = """
         <!--
-        Füge hier 5–10 englische Nachrichten ein, die du selbst geschrieben hast, jeweils durch eine Leerzeile getrennt.
-        Rephrase übernimmt damit deinen Ton. Solange hier nur dieser Kommentar steht, bleibt es beim Standard.
+        Paste 5–10 English messages you wrote yourself here, separated by blank lines.
+        Rephrase picks up your tone from them. While this comment is all the file holds, the default style applies.
         -->
 
         """
@@ -38,7 +38,7 @@ public struct SupportFiles: Sendable {
         """
     }
 
-    /// Legt fehlende Dateien mit Defaults an. Bestehende Dateien bleiben unangetastet.
+    /// Creates missing files with defaults. Existing files stay untouched.
     public func ensureDefaults() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try createIfMissing(promptURL, DefaultPrompt.text)

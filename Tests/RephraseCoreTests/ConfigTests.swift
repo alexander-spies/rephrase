@@ -37,17 +37,17 @@ import Foundation
 }
 @Test func invalidFieldWarningIsBareDetail() throws {
     let r = RephraseConfig.load(from: try write(#"{"hotkey":"k"}"#))
-    #expect(r.warning == "hotkey ist ungültig (Beispiel: ctrl+option+k)")
+    #expect(r.warning == "hotkey is invalid (example: ctrl+option+k)")
 }
 @Test func wholeFileWarningsAreBareDetails() throws {
-    #expect(RephraseConfig.load(from: try write("{nope")).warning == "kein gültiges JSON")
-    #expect(RephraseConfig.load(from: try write("[]")).warning == "muss ein JSON-Objekt enthalten")
+    #expect(RephraseConfig.load(from: try write("{nope")).warning == "not valid JSON")
+    #expect(RephraseConfig.load(from: try write("[]")).warning == "must contain a JSON object")
 }
 @Test func configWarningNoticeStatesFallbackOnce() throws {
     for json in [#"{"hotkey":"k"}"#, "{nope"] {
         let warning = try #require(RephraseConfig.load(from: try write(json)).warning)
         let message = Notice.configWarning(warning).message
-        #expect(message.components(separatedBy: "Für ungültige Angaben gelten die Standardwerte").count == 2)
+        #expect(message.components(separatedBy: "Invalid settings fall back to their defaults").count == 2)
         #expect(!message.contains(".."))
     }
 }
@@ -55,7 +55,7 @@ import Foundation
     for json in [#"{"timeoutSeconds":1e300}"#, #"{"timeoutSeconds":601}"#] {
         let r = RephraseConfig.load(from: try write(json))
         #expect(r.config.timeoutSeconds == 30)
-        #expect(r.warning == "timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
+        #expect(r.warning == "timeoutSeconds is invalid (expected: a number above 0 and at most 600)")
     }
 }
 @Test func timeoutOfTenMinutesIsAccepted() throws {
@@ -65,5 +65,5 @@ import Foundation
 @Test func nonPositiveTimeoutWarningStatesTheRange() throws {
     let r = RephraseConfig.load(from: try write(#"{"timeoutSeconds":0}"#))
     #expect(r.config.timeoutSeconds == 30)
-    #expect(r.warning == "timeoutSeconds ist ungültig (erwartet: Zahl größer 0 und höchstens 600)")
+    #expect(r.warning == "timeoutSeconds is invalid (expected: a number above 0 and at most 600)")
 }

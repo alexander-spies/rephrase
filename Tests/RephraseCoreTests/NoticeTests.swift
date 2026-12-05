@@ -3,17 +3,17 @@ import Testing
 
 @Test func loginItemFailureHasItsOwnMessage() {
     #expect(Notice.loginItemFailed("Operation not permitted").message
-        == "„Beim Login starten“ ließ sich nicht umstellen: Operation not permitted")
+        == "Couldn't change “Launch at Login”: Operation not permitted")
 }
 @Test func supportFolderFailureHasItsOwnMessage() {
     #expect(Notice.supportFolderUnavailable.message
-        == "Support-Ordner ließ sich nicht anlegen. Rephrase nutzt den eingebauten Prompt und die Standardwerte.")
+        == "Couldn't create the support folder. Rephrase is using the built-in prompt and default settings.")
 }
 @Test func configWarningSaysInvalidValuesFallBack() {
-    #expect(Notice.configWarning("kein gültiges JSON").message
-        == "config.json: kein gültiges JSON. Für ungültige Angaben gelten die Standardwerte.")
+    #expect(Notice.configWarning("not valid JSON").message
+        == "config.json: not valid JSON. Invalid settings fall back to their defaults.")
 }
 @Test func pasteboardAccessNoticeNamesTheSetting() {
     #expect(Notice.pasteboardAccessNeeded.message
-        == "Rephrase braucht dauerhaften Zugriff auf die Zwischenablage. In Systemeinstellungen → Datenschutz & Sicherheit für Rephrase „Immer erlauben“ wählen.")
+        == "Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase.")
 }
