@@ -76,6 +76,17 @@ struct RephraseFlowTests {
         #expect(h.pasteboard.pasted.isEmpty && h.pasteboard.current == .text("OLD") && h.notifier.notices == [.timedOut])
     }
 
+    @Test func failedRunDropsThePreviousResult() async {
+        let h = Harness(clipboard: "OLD", selection: "a", rewrite: { draft throws(RewriteError) in
+            if draft == "b" { throw .timedOut }
+            return "A"
+        })
+        #expect(await h.flow.run() == .replaced)
+        h.selection = "b"
+        #expect(await h.flow.run() == .aborted(.timedOut))
+        #expect(h.flow.lastOriginal == "b" && h.flow.lastResult == nil)
+    }
+
     @Test func failedRewriteCarriesMessage() async {
         let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .failed(exitCode: 1, message: "boom") })
         #expect(await h.flow.run() == .aborted(.failed("boom")))

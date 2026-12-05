@@ -157,7 +157,9 @@ public final class RephraseFlow {
             return abort(.nothingSelected)
         }
 
+        // A new pair: the previous result must not pass as this draft's rewrite.
         lastOriginal = draft
+        lastResult = nil
         let result: String
         do throws(RewriteError) {
             result = try await rewriter.rewrite(draft: draft)

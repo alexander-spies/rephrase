@@ -217,7 +217,14 @@ final class Harness {
     let pasteboard: FakePasteboard
     let notifier = FakeNotifier()
     let flow: RephraseFlow
+    private let keyboard: FakeKeyboard
     private let hookHolder = HookHolder()
+
+    /// What the next ⌘C copies.
+    var selection: String? {
+        get { keyboard.selection }
+        set { keyboard.selection = newValue }
+    }
 
     /// Runs inside the rewrite call, after "rewrite" is logged.
     var duringRewrite: (@MainActor () -> Void)? {
@@ -248,6 +255,7 @@ final class Harness {
             accessDenied: accessDenied, lossySnapshot: lossySnapshot)
         self.pasteboard = pasteboard
         let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML, pasteLag: pasteLag)
+        self.keyboard = keyboard
         let holder = hookHolder
         let rewriter = FakeRewriter { draft throws(RewriteError) in
             await MainActor.run {
