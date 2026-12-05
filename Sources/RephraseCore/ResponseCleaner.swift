@@ -6,7 +6,7 @@ public enum ResponseCleaner {
     private static let draftQuotePairs = quotePairs + [("„", "“"), ("»", "«"), ("«", "»")]
 
     public static func clean(_ output: String, draft: String) -> String {
-        var text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = withoutControls(output).trimmingCharacters(in: .whitespacesAndNewlines)
 
         if text.hasPrefix("<draft>"), text.hasSuffix("</draft>") {
             text = String(text.dropFirst("<draft>".count).dropLast("</draft>".count))
@@ -24,5 +24,19 @@ public enum ResponseCleaner {
             }
         }
         return text
+    }
+
+    /// The result is pasted wherever the user is, a terminal included: an escape sequence there
+    /// can end bracketed paste early, and bidi overrides make text read differently than it is.
+    private static func withoutControls(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: text.unicodeScalars.filter { scalar in
+            switch scalar.value {
+            case 0x09, 0x0A: true
+            case 0x00...0x1F, 0x7F...0x9F, 0x202A...0x202E, 0x2066...0x2069: false
+            default: true
+            }
+        })
+        return String(scalars)
     }
 }
