@@ -76,7 +76,7 @@ Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase never ov
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `claudePath` | Path to `claude`. If unset, Rephrase looks in the usual places | not set |
+| `claudePath` | Path to `claude`. If set, Rephrase uses only this path; if unset, it looks in the usual places | not set |
 | `model` | Claude model | `sonnet` |
 | `timeoutSeconds` | Time limit per rephrase, in seconds (above 0, at most 600) | `30` |
 | `hotkey` | Keyboard shortcut | `ctrl+option+k` |
