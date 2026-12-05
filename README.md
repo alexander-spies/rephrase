@@ -1,4 +1,9 @@
-# Rephrase
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/Rephrase-Logo-Lockup-Dark.png">
+    <img src="branding/Rephrase-Logo-Lockup.png" alt="Rephrase" width="400">
+  </picture>
+</h1>
 
 ## 1. What it does
 

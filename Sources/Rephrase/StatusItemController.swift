@@ -115,7 +115,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         updateIcon()
     }
 
-    /// Alternates the busy symbol every 0.5 s so the work is visible in a crowded menu bar.
+    /// Alternates the outline and the filled glyph every 0.5 s so the work is visible in a crowded menu bar.
     private func startPulse() {
         pulse?.cancel()
         pulseFilled = false
@@ -136,14 +136,27 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func updateIcon() {
-        let (symbol, description) =
-            isBusy ? (pulseFilled ? "ellipsis.bubble.fill" : "ellipsis.bubble", "Rephrase is working")
-            : isWarning ? ("exclamationmark.bubble", "Rephrase: notice in menu")
-            : ("text.bubble", "Rephrase")
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)
-        image?.isTemplate = true
+        let (glyph, description) =
+            isBusy ? (pulseFilled ? Glyph.busy : .idle, "Rephrase is working")
+            : isWarning ? (.notice, "Rephrase: notice in menu")
+            : (.idle, "Rephrase")
+        let image = glyphs[glyph]
+        image?.accessibilityDescription = description
         statusItem.button?.image = image
     }
+
+    /// The menu bar glyphs in `Resources/`, named like their files.
+    private enum Glyph: String, CaseIterable {
+        case idle = "MenuBar-Idle", busy = "MenuBar-Busy", notice = "MenuBar-Notice"
+    }
+
+    /// Loaded once. Without the app bundle (e.g. `swift run`) an SF Symbol stands in, so the menu stays reachable.
+    private let glyphs: [Glyph: NSImage] = Dictionary(uniqueKeysWithValues: Glyph.allCases.compactMap { glyph in
+        let image = Bundle.main.url(forResource: glyph.rawValue, withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+            ?? NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil)
+        image?.isTemplate = true
+        return image.map { (glyph, $0) }
+    })
 
     // MARK: - Actions
 
