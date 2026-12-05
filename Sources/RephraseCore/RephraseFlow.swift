@@ -37,12 +37,17 @@ public protocol Notifying {
 public struct FlowTiming: Sendable {
     public var copyPollInterval: Duration
     public var copyTimeout: Duration
+    public var lateCopyWatch: Duration
     public var pasteTimeout: Duration
     public var restoreDelay: Duration
 
-    public init(copyPollInterval: Duration, copyTimeout: Duration, pasteTimeout: Duration, restoreDelay: Duration) {
+    public init(
+        copyPollInterval: Duration, copyTimeout: Duration, lateCopyWatch: Duration, pasteTimeout: Duration,
+        restoreDelay: Duration
+    ) {
         self.copyPollInterval = copyPollInterval
         self.copyTimeout = copyTimeout
+        self.lateCopyWatch = lateCopyWatch
         self.pasteTimeout = pasteTimeout
         self.restoreDelay = restoreDelay
     }
@@ -50,6 +55,7 @@ public struct FlowTiming: Sendable {
     public static let standard = FlowTiming(
         copyPollInterval: .milliseconds(20),
         copyTimeout: .seconds(1),
+        lateCopyWatch: .seconds(1),
         pasteTimeout: .seconds(3),
         restoreDelay: .milliseconds(400)
     )
@@ -130,8 +136,13 @@ public final class RephraseFlow {
                 break
             }
         }
-        // Nothing was copied: the user's clipboard was never touched.
-        guard copied else { return abort(.nothingSelected) }
+        // Nothing was copied in time. A busy app may still copy late, which would overwrite the
+        // user's clipboard for good, so the flow keeps watching a little longer.
+        guard copied else {
+            let outcome = abort(.nothingSelected)
+            await undoLateCopy(since: before, restoring: saved)
+            return outcome
+        }
         guard textLanded else {
             pasteboard.restore(saved)
             return abort(.nothingSelected)
@@ -180,6 +191,17 @@ public final class RephraseFlow {
             notifier.notify(.formattingLost)
         }
         return .replaced
+    }
+
+    /// Restores `saved` if the pasteboard changes within `lateCopyWatch`.
+    private func undoLateCopy(since count: Int, restoring saved: PasteboardSnapshot) async {
+        for _ in 0..<Int(timing.lateCopyWatch / timing.copyPollInterval) {
+            await sleep(timing.copyPollInterval)
+            if pasteboard.changeCount != count {
+                pasteboard.restore(saved)
+                return
+            }
+        }
     }
 
     /// Types but no data: reading was refused. Restoring such a snapshot would wipe the clipboard.

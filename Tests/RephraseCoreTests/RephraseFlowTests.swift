@@ -56,6 +56,13 @@ struct RephraseFlowTests {
         #expect(!h.entries.contains("restore"))
     }
 
+    @Test func copyLandingAfterTheBudgetIsUndone() async {
+        let h = Harness(clipboard: "OLD", selection: "x", copyLagPolls: 60, rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.nothingSelected))
+        #expect(h.pasteboard.current == .text("OLD"))
+        #expect(h.notifier.notices == [.nothingSelected])
+    }
+
     @Test func whitespaceOnlySelectionAbortsAndRestoresClipboard() async {
         let h = Harness(clipboard: "OLD", selection: "  \n ", rewrite: { _ in Issue.record("must not rewrite"); return "" })
         #expect(await h.flow.run() == .aborted(.nothingSelected))
