@@ -4,6 +4,7 @@ import Synchronization
 public enum RewriteError: Error, Equatable, Sendable {
     case claudeNotFound
     case untrustedExecutable(path: String)
+    case launchFailed(message: String)
     case notLoggedIn
     case timedOut
     case emptyResponse
@@ -59,21 +60,24 @@ public struct ClaudeCLIRewriter: RewriteService {
         guard let executable else { throw .claudeNotFound }
         // Launch the file that was checked: a symlink could be re-pointed in between.
         let checked = executable.resolvingSymlinksInPath()
+        guard FileManager.default.fileExists(atPath: checked.path) else { throw .claudeNotFound }
         guard verify(checked) else { throw .untrustedExecutable(path: checked.path) }
 
         let process = Process()
         process.executableURL = checked
         // Re-read on every call so edits to the support files apply without a restart.
         process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt())
-        process.currentDirectoryURL = workingDirectory
+        // The support folder is missing if it couldn't be created; a missing directory fails the launch.
+        process.currentDirectoryURL = FileManager.default.fileExists(atPath: workingDirectory.path)
+            ? workingDirectory : FileManager.default.temporaryDirectory
         process.environment = Self.environment(base: baseEnvironment, executable: executable)
 
         let message = PromptBuilder.userMessage(draft: draft)
         let outcome = await ProcessRunner.run(process, stdin: Data(message.utf8), timeout: timeout)
 
         switch outcome {
-        case .launchFailed:
-            throw .claudeNotFound
+        case let .launchFailed(message):
+            throw .launchFailed(message: message)
         case .timedOut:
             throw .timedOut
         case let .finished(status, stdout, stderr):
@@ -98,7 +102,7 @@ public struct ClaudeCLIRewriter: RewriteService {
 /// for the pipes to reach EOF (orphaned children may keep them open).
 private enum ProcessRunner {
     enum Outcome: Sendable {
-        case launchFailed
+        case launchFailed(String)
         case timedOut
         case finished(status: Int32, stdout: String, stderr: String)
     }
@@ -167,7 +171,7 @@ private enum ProcessRunner {
             } catch {
                 abandon(stdoutPipe, stdoutLeave)
                 abandon(stderrPipe, stderrLeave)
-                _ = resume(.launchFailed)
+                _ = resume(.launchFailed(error.localizedDescription))
                 return
             }
 

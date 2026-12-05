@@ -219,6 +219,7 @@ public final class RephraseFlow {
         switch error {
         case .claudeNotFound: .claudeNotFound
         case .untrustedExecutable(let path): .claudeUntrusted(path)
+        case .launchFailed(let message): .failed(message)
         case .notLoggedIn: .notLoggedIn
         case .timedOut: .timedOut
         case .emptyResponse: .emptyResponse

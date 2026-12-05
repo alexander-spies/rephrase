@@ -82,6 +82,11 @@ struct RephraseFlowTests {
         #expect(h.notifier.notices == [.failed("boom")])
     }
 
+    @Test func launchFailureCarriesItsReason() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .launchFailed(message: "Argument list too long") })
+        #expect(await h.flow.run() == .aborted(.failed("Argument list too long")))
+    }
+
     @Test func untrustedExecutableNamesThePath() async {
         let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .untrustedExecutable(path: "/x/claude") })
         #expect(await h.flow.run() == .aborted(.claudeUntrusted("/x/claude")))

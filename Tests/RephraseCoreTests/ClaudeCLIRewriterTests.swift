@@ -15,11 +15,11 @@ private func fakeClaude(_ body: String) -> URL {
 }
 
 private func rewriter(
-    _ exe: URL?, system: String = "SYS", timeout: Duration = .seconds(10),
+    _ exe: URL?, system: String = "SYS", timeout: Duration = .seconds(10), workingDirectory: URL = tempDir(),
     verify: @escaping @Sendable (URL) -> Bool = { _ in true }
 ) -> ClaudeCLIRewriter {
     ClaudeCLIRewriter(
-        executable: exe, model: "sonnet", timeout: timeout, workingDirectory: tempDir(),
+        executable: exe, model: "sonnet", timeout: timeout, workingDirectory: workingDirectory,
         baseEnvironment: ["FAKE_ARGS": argsFile.path, "FAKE_STDIN": stdinFile.path, "HOME": NSHomeDirectory()],
         verify: verify,
         systemPrompt: { system })
@@ -98,6 +98,29 @@ private func lines(_ url: URL) throws -> [String] {
         }).rewrite(draft: "x")
         #expect(out == "verified")
         #expect(checked.withLock { $0 } == [real.path])
+    }
+
+    @Test func missingExecutableIsClaudeNotFoundEvenWithTheSignatureCheck() async {
+        await #expect(throws: RewriteError.claudeNotFound) {
+            try await rewriter(URL(filePath: "/nonexistent/claude"), verify: ClaudeSignature.isAnthropic).rewrite(draft: "x")
+        }
+    }
+
+    @Test func missingWorkingDirectoryStillRuns() async throws {
+        let exe = fakeClaude("cat >/dev/null; echo Hi")
+        let missing = tempDir().appending(path: "gone", directoryHint: .isDirectory)
+        #expect(try await rewriter(exe, workingDirectory: missing).rewrite(draft: "x") == "Hi")
+    }
+
+    @Test func launchFailureCarriesTheReason() async throws {
+        let exe = fakeClaude("echo hi")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: exe.path)
+        let error = await #expect(throws: RewriteError.self) { try await rewriter(exe).rewrite(draft: "x") }
+        guard case .launchFailed(let message) = error else {
+            Issue.record("expected launchFailed, got \(String(describing: error))")
+            return
+        }
+        #expect(!message.isEmpty)
     }
 
     @Test func handlesLargeOutputWithoutDeadlock() async throws {
