@@ -2,8 +2,9 @@ import Foundation
 import RephraseCore
 import UserNotifications
 
-/// Shows every notice in the menu's message line and as the warning icon for 4 s, next to the pointer for 5 s, plus a macOS
-/// notification if allowed. The icon flashes even then, because Focus or Do Not Disturb can hide banners.
+/// Shows every notice in the menu's message line, as the warning icon for 4 s and next to the pointer
+/// for 5 s, plus a macOS notification if allowed. The icon flashes even then, because Focus or
+/// Do Not Disturb can hide banners.
 final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate {
     /// How long, counted from the permission request, banners wait for the user's answer.
     private static let authorizationWait: Duration = .seconds(3)

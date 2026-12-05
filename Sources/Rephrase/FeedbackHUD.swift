@@ -13,15 +13,23 @@ final class FeedbackHUD {
     private var expiry: Task<Void, Never>?
     /// Pointer position when the HUD last left `.hidden`; not tracked afterwards.
     private var anchor: CGPoint?
+    private var contentSize = CGSize.zero
 
     init() {
         let effect = NSVisualEffectView()
         effect.material = .hudWindow
         effect.blendingMode = .behindWindow
         effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = 10
-        effect.layer?.masksToBounds = true
+        // A mask image also shapes the window shadow; a layer corner radius would not.
+        let radius: CGFloat = 10, edge = radius * 2 + 1
+        let mask = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        effect.maskImage = mask
 
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -108,17 +116,21 @@ final class FeedbackHUD {
         }
         for view in views { stack.addArrangedSubview(view) }
         stack.layoutSubtreeIfNeeded()
-        panel.setContentSize(stack.fittingSize)
+        contentSize = stack.fittingSize
     }
 
     private func show(wasHidden: Bool, reanchor: Bool) {
         if wasHidden || reanchor || anchor == nil { anchor = NSEvent.mouseLocation }
         let mouse = anchor ?? NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        // NSMouseInRect includes the top edge, where the pointer sits on a screen's top pixel row.
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        var origin = panel.frame.origin
         if let visibleFrame = screen?.visibleFrame {
-            let origin = HUDPlacement.origin(size: panel.frame.size, mouse: mouse, visibleFrame: visibleFrame)
-            panel.setFrameOrigin(origin)
+            origin = HUDPlacement.origin(size: contentSize, mouse: mouse, visibleFrame: visibleFrame)
         }
+        // One frame change, then refresh the shadow for the new shape.
+        panel.setFrame(NSRect(origin: origin, size: contentSize), display: true)
+        panel.invalidateShadow()
         if wasHidden {
             panel.alphaValue = 0
             panel.orderFrontRegardless()

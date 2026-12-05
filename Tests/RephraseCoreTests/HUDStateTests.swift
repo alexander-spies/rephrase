@@ -36,3 +36,14 @@ import Testing
     s.noticeArrived("Y")
     #expect(s.content == .notice("Y"))
 }
+
+@Test func runEndedOnFreshStateStaysHidden() {
+    var s = HUDState()
+    s.runEnded()
+    #expect(s.content == .hidden)
+}
+@Test func noticeExpiredOnFreshStateStaysHidden() {
+    var s = HUDState()
+    s.noticeExpired()
+    #expect(s.content == .hidden)
+}

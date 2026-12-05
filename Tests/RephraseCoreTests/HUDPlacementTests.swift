@@ -23,3 +23,13 @@ private let size = CGSize(width: 200, height: 40)
 @Test func placementOnSecondScreen() {
     #expect(HUDPlacement.origin(size: size, mouse: CGPoint(x: 1500, y: 600), visibleFrame: CGRect(x: 1440, y: 25, width: 1920, height: 1055)) == CGPoint(x: 1516, y: 544))
 }
+
+@Test func placementOnScreenLeftOfMain() {
+    #expect(HUDPlacement.origin(size: size, mouse: CGPoint(x: -1000, y: 600), visibleFrame: CGRect(x: -1920, y: 0, width: 1920, height: 1055)) == CGPoint(x: -984, y: 544))
+}
+@Test func placementOnScreenBelowMain() {
+    #expect(HUDPlacement.origin(size: size, mouse: CGPoint(x: 500, y: -500), visibleFrame: CGRect(x: 0, y: -1080, width: 1920, height: 1055)) == CGPoint(x: 516, y: -556))
+}
+@Test func placementWithPointerInMenuBar() {
+    #expect(HUDPlacement.origin(size: size, mouse: CGPoint(x: 300, y: 890), visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875)) == CGPoint(x: 316, y: 827))
+}
