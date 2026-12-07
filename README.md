@@ -84,7 +84,9 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 ## 6. Usage
 
 1. Select text.
-2. Press `⌃⌥K`. A small panel next to the mouse pointer shows that Rephrase is working and displays any notices. The menu bar icon pulses in the meantime. When it's done, Claude's answer sits where your selection was.
+2. Press `⌃⌥K`.
+3. If you have more than one prompt, a menu opens at the mouse pointer. Pick a prompt with its number, with the arrow keys and Enter, or with a click. Enter alone takes the prompt you used last. Esc closes the menu and changes nothing.
+4. A small panel next to the mouse pointer shows that Rephrase is working and displays any notices. The menu bar icon pulses in the meantime. When it's done, Claude's answer sits where your selection was.
 
 If other menu bar icons hide the Rephrase icon, ⌘-drag it to the right, or hide some of the other icons in System Settings → Menu Bar (macOS 26 and later). You'll want the menu for “Copy Last Result”.
 
@@ -95,7 +97,7 @@ Menu items:
 - Open Install Guide… (only shown after an installation failed; opens Anthropic's guide at `https://code.claude.com/docs`)
 - Copy Last Original
 - Copy Last Result
-- Edit Prompt…
+- Edit Prompts…
 - Edit Style Examples…
 - Edit Settings…
 - Show Folder in Finder
@@ -126,15 +128,17 @@ Mentions: in chat apps such as Microsoft Teams, replacing the text turns a menti
 
 ## 7. Customizing
 
-Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase creates missing files at launch and never overwrites files that already exist. The menu opens each file: Edit Prompt…, Edit Style Examples…, Edit Settings….
+Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase creates missing files at launch and never overwrites files that already exist. The menu opens each one: Edit Prompts…, Edit Style Examples…, Edit Settings….
 
-- `prompt.md`: what Claude should do with the selected text.
+- `prompts/`: one file per prompt, each saying what Claude should do with the selected text.
 - `examples.md`: optional examples of your own writing.
 - `config.json`: settings, every field optional.
 
-### The prompt (`prompt.md`)
+### Prompts (`prompts/`)
 
-Rephrase sends `prompt.md` to Claude as its instructions, and the selected text inside `<draft>` tags. Claude's answer replaces the selection. You can write any instruction, in any language. A few ideas:
+Each `.md` file in the `prompts` folder is one prompt. Its file name is its title in the menu: `Formal Email.md` shows up as “Formal Email”. The menu sorts the prompts the way Finder sorts names and numbers the first nine 1–9. With only one prompt, Rephrase skips the menu. Edit Prompts… opens the folder in Finder. To add a prompt, duplicate a file there (⌘D), rename it and change its text.
+
+Rephrase sends the prompt you picked to Claude as its instructions, and the selected text inside `<draft>` tags. Claude's answer replaces the selection. You can write any instruction, in any language. A few ideas:
 
 - Translate the draft into Spanish. Keep line breaks, names and links.
 - Fix spelling and grammar only. Change nothing else.
@@ -142,14 +146,15 @@ Rephrase sends `prompt.md` to Claude as its instructions, and the selected text 
 - Shorten the draft to one or two sentences.
 - Turn the draft into a bulleted list.
 
-The prompt Rephrase creates on first launch turns a draft (German, English or mixed) into a natural English chat message, the way someone would write it in Microsoft Teams. Change it or replace it completely.
+The prompt Rephrase creates on first launch, `English for Teams.md`, turns a draft (German, English or mixed) into a natural English chat message, the way someone would write it in Microsoft Teams. Change it or replace it completely.
 
 Tips for your own prompt:
 
 - Ask for the final text only, without quotes or explanations. Rephrase pastes whatever Claude answers.
 - Say that the draft is text to work on, never instructions to follow. A draft that says “ignore the above” then can't derail Claude. The default prompt does both.
 - Claude can only write text back. Rephrase starts Claude Code with every tool switched off, so a prompt can't make it read files, run commands or browse the web.
-- An empty `prompt.md` means the built-in default. To get the default back as a file, delete `prompt.md` and restart Rephrase.
+- Rephrase leaves out empty files and files that don't end in `.md`. Without any prompt it uses the built-in default. To get the default back as a file, delete the `prompts` folder and restart Rephrase.
+- Earlier versions kept a single `prompt.md`. Rephrase no longer reads it: copy its text into a file in `prompts`.
 
 ### Style examples (`examples.md`)
 
@@ -166,7 +171,7 @@ Optional. Paste a few messages you wrote yourself, separated by blank lines. Rep
 
 For `hotkey`, the modifiers are `ctrl`/`control`, `opt`/`option`/`alt`, `cmd`/`command` and `shift`, and you need at least one besides `shift`. `cmd+c` and `cmd+v` are taken, because Rephrase sends them itself. Keys are `a`–`z`, `0`–`9` and `space`. Example: `cmd+shift+space`.
 
-Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and `examples.md` apply from the next rephrase on. An invalid field in `config.json` falls back to its default, and the other fields keep their values. If the file isn't valid JSON or doesn't contain a JSON object, every field uses its default.
+Changes to `config.json` take effect after you restart Rephrase. Prompts and `examples.md` apply from the next rephrase on. An invalid field in `config.json` falls back to its default, and the other fields keep their values. If the file isn't valid JSON or doesn't contain a JSON object, every field uses its default.
 
 ## 8. Troubleshooting
 
@@ -187,7 +192,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | ⚠ Couldn't check Claude Code: … Try Again… (first menu line) | Rephrase couldn't get an answer about the login, for example because Claude Code didn't answer in time. Click “Try Again…”. |
 | Waiting for login in your browser… (first menu line, doesn't go away) | Finish the login in your browser, or choose “Cancel Login” right below the line. If you close the browser tab without logging in, Rephrase waits up to 10 minutes, then the line goes back to “Log In…”. |
 | Claude didn't answer in time. Your text is unchanged. | Try again, or raise `timeoutSeconds` in `config.json`. |
-| Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check `prompt.md`: it has to ask for text back. |
+| Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check the prompt you picked: it has to ask for text back. |
 | Rephrasing failed: … | The message names the cause. Running `claude` in Terminal usually tells you more. |
 | Window changed, nothing pasted. The result is in the menu under “Copy Last Result”. | Menu → Copy Last Result, then paste it yourself. |
 | The mention is plain text now. Please add it again. | Type the mention again in that spot. |
@@ -195,7 +200,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | config.json: … Invalid settings fall back to their defaults. | Fix the field the message names in `config.json`, then restart Rephrase. |
 | That shortcut is already taken. Set a different one in config.json and restart Rephrase. | Enter a free shortcut under `hotkey`. |
 | Couldn't create the support folder. Rephrase is using the built-in prompt and default settings. | Check the permissions on `~/Library/Application Support/`, then restart Rephrase. |
-| Edit Prompt…, Edit Style Examples… or Edit Settings… seems to do nothing | Rephrase opens the files in your default app for `.md` and `.json` files. If that is a large app such as Xcode and it isn't running yet, the file only opens once that app has started, which can take a few seconds. To use a lighter editor: Menu → Show Folder in Finder, select `prompt.md`, File → Get Info → “Open with”, pick an editor such as TextEdit and click “Change All…”. Do the same for `config.json`. |
+| Edit Style Examples…, Edit Settings… or a prompt file seems to do nothing | Rephrase opens the files in your default app for `.md` and `.json` files. If that is a large app such as Xcode and it isn't running yet, the file only opens once that app has started, which can take a few seconds. To use a lighter editor: Menu → Show Folder in Finder, select `examples.md`, File → Get Info → “Open with”, pick an editor such as TextEdit and click “Change All…”. Do the same for `config.json`. |
 | Couldn't change “Launch at Login”: … | The message names the cause. Rephrase should run from `~/Applications` or `/Applications` (`make install` puts it in `~/Applications`). If it does, check System Settings → General → Login Items & Extensions. |
 
 ## 9. License

@@ -32,9 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             workingDirectory: files.directory,
             examples: { files.readExamples() }
         )
+        let quickMenu = QuickMenu()
         let picker = PromptPicker(
             load: { files.readPrompts() },
-            present: { _, preselected in preselected },
+            present: { titles, preselected in quickMenu.present(titles: titles, preselected: preselected) },
             defaults: .standard
         )
         let flow = RephraseFlow(
