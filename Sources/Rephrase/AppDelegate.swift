@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !AXIsProcessTrusted() {
             notifier.notify(.accessibilityMissing)
         }
-        launchCheck(setup, notifier: notifier)
+        launchCheck(setup, claudePath: config.claudePath, notifier: notifier)
     }
 
     /// A login or an installation must not outlive Rephrase: `claude` would keep waiting for the
@@ -103,14 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// process run off it, so the app stays responsive), and its notice comes after the startup
     /// notices above, so it is the one next to the pointer. It stays out of the menu's message
     /// line, which keeps the last startup notice: the status line shows the setup problem.
-    private func launchCheck(_ setup: ClaudeSetup, notifier: UserNotifier) {
+    private func launchCheck(_ setup: ClaudeSetup, claudePath: String?, notifier: UserNotifier) {
         Task {
             await setup.check()
-            // "Ready" needs no word. A line that is still busy means a menu check or a click was
-            // faster than this one and shows the progress itself.
-            if case .ready = setup.status.state { return }
+            // A line that is still busy means a menu check or a click was faster than this one and
+            // shows the progress itself.
             guard !setup.status.pulses else { return }
-            notifier.notify(.claudeSetupNeeded)
+            if let notice = Notice.afterLaunchCheck(setup.status.state, claudePath: claudePath) {
+                notifier.notify(notice)
+            }
         }
     }
 

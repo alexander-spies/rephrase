@@ -27,7 +27,7 @@ import Testing
 }
 @Test func claudeNotFoundNoticePointsToSetUp() {
     #expect(Notice.claudeNotFound.message
-        == "Claude Code isn't installed. Open the Rephrase menu and choose Set Up…")
+        == "Claude Code isn't installed. Click the Rephrase icon in the menu bar and choose Set Up…")
 }
 @Test func claudePathMissingNoticeNamesTheConfig() {
     #expect(Notice.claudePathMissing.message
@@ -35,15 +35,22 @@ import Testing
 }
 @Test func notLoggedInNoticePointsToLogIn() {
     #expect(Notice.notLoggedIn.message
-        == "Claude Code isn't logged in. Open the Rephrase menu and choose Log In…")
+        == "Claude Code isn't logged in. Click the Rephrase icon in the menu bar and choose Log In…")
 }
-@Test func claudeSetupNeededNoticePointsToTheMenu() {
+@Test func claudeSetupNeededNoticePointsToTheMenuBarIcon() {
     #expect(Notice.claudeSetupNeeded.message
-        == "Claude Code isn't set up yet. Open the Rephrase menu to set it up.")
+        == "Claude Code isn't set up yet. Click the Rephrase icon in the menu bar.")
+}
+@Test func claudeCheckFailedNoticePointsToTheMenuBarIcon() {
+    // The reason is on the status line.
+    #expect(Notice.claudeCheckFailed.message
+        == "Rephrase couldn't check Claude Code. Click the Rephrase icon in the menu bar.")
 }
 @Test func setupNoticesStayOutOfTheMessageLine() {
     // The status line right above it shows the setup problem already.
-    let setup: [Notice] = [.claudeSetupNeeded, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted("/x")]
+    let setup: [Notice] = [
+        .claudeSetupNeeded, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted("/x"), .claudeCheckFailed,
+    ]
     #expect(!setup.contains { $0.showsInMessageLine })
     let others: [Notice] = [
         .accessibilityMissing, .nothingSelected, .timedOut, .emptyResponse, .failed("x"), .targetChanged, .mentionLost,
@@ -51,4 +58,24 @@ import Testing
         .pasteboardAccessNeeded, .clipboardUnreadable,
     ]
     #expect(others.allSatisfy { $0.showsInMessageLine })
+}
+@Test func launchNoticeFollowsTheStatusLine() {
+    func notice(_ state: ClaudeSetupState, claudePath: String? = "/opt/claude") -> Notice? {
+        Notice.afterLaunchCheck(state, claudePath: claudePath)
+    }
+    #expect(notice(.ready(email: "a@b.c")) == nil)
+    #expect(notice(.ready(email: nil)) == nil)
+    // Still busy: the line shows the progress itself.
+    #expect(notice(.checking) == nil)
+    #expect(notice(.installing) == nil)
+    #expect(notice(.waitingForLogin) == nil)
+    #expect(notice(.notInstalled) == .claudeSetupNeeded)
+    #expect(notice(.notLoggedIn) == .claudeSetupNeeded)
+    #expect(notice(.configuredPathMissing) == .claudePathMissing)
+    #expect(notice(.configuredPathUntrusted) == .claudeUntrusted("/opt/claude"))
+    #expect(notice(.configuredPathUntrusted, claudePath: nil) == .claudeUntrusted("claudePath"))
+    #expect(notice(.checkFailed("r")) == .claudeCheckFailed)
+    // Only a click on the line gets there, and the line itself then names the failure.
+    #expect(notice(.installFailed("r")) == nil)
+    #expect(notice(.loginFailed("r")) == nil)
 }

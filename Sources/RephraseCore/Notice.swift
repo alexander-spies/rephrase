@@ -7,6 +7,7 @@ public enum Notice: Equatable, Sendable {
     case claudeNotFound
     case claudePathMissing
     case claudeSetupNeeded
+    case claudeCheckFailed
     case claudeUntrusted(String)
     case notLoggedIn
     case timedOut
@@ -29,15 +30,17 @@ public enum Notice: Equatable, Sendable {
         case .nothingSelected:
             "No text selected."
         case .claudeNotFound:
-            "Claude Code isn't installed. Open the Rephrase menu and choose Set Up…"
+            "Claude Code isn't installed. Click the Rephrase icon in the menu bar and choose Set Up…"
         case .claudePathMissing:
             "claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase."
         case .claudeSetupNeeded:
-            "Claude Code isn't set up yet. Open the Rephrase menu to set it up."
+            "Claude Code isn't set up yet. Click the Rephrase icon in the menu bar."
+        case .claudeCheckFailed:
+            "Rephrase couldn't check Claude Code. Click the Rephrase icon in the menu bar."
         case .claudeUntrusted(let path):
             "\(path) isn't Claude Code signed by Anthropic, so Rephrase won't run it."
         case .notLoggedIn:
-            "Claude Code isn't logged in. Open the Rephrase menu and choose Log In…"
+            "Claude Code isn't logged in. Click the Rephrase icon in the menu bar and choose Log In…"
         case .timedOut:
             "Claude didn't answer in time. Your text is unchanged."
         case .emptyResponse:
@@ -70,8 +73,25 @@ public enum Notice: Equatable, Sendable {
     /// the banner and the icon show every notice.
     public var showsInMessageLine: Bool {
         switch self {
-        case .claudeSetupNeeded, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted: false
+        case .claudeSetupNeeded, .claudeCheckFailed, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted:
+            false
         default: true
+        }
+    }
+
+    /// What to tell the user at launch about the status line that the first check left, if
+    /// anything. `claudePath` is the configured path, which the notice about an untrusted one names.
+    public static func afterLaunchCheck(_ state: ClaudeSetupState, claudePath: String?) -> Notice? {
+        switch state {
+        case .notInstalled, .notLoggedIn: .claudeSetupNeeded
+        case .configuredPathMissing: .claudePathMissing
+        case .configuredPathUntrusted: .claudeUntrusted(claudePath ?? "claudePath")
+        case .checkFailed: .claudeCheckFailed
+        // Ready needs no word, and a busy line shows its progress itself.
+        case .ready, .checking, .installing, .waitingForLogin: nil
+        // Only a click on the line gets there, and the line itself names the failure;
+        // "couldn't check" would misname it.
+        case .installFailed, .loginFailed: nil
         }
     }
 }
