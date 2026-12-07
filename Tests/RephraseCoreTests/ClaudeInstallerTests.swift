@@ -20,6 +20,41 @@ private func manifestEntry(_ json: String) -> String {
     #"{"version":"2.1.337","platforms":{"darwin-arm64":\#(json)}}"#
 }
 
+/// Answers `latest` and a manifest for a file of zeros, and "downloads" that file as a sparse file,
+/// so it takes no time and no disk space.
+private struct ZerosFetcher: ReleaseFetching {
+    let size: Int64
+    let checksum: String
+
+    func text(_ url: URL) async throws(InstallError) -> String {
+        switch url.absoluteString {
+        case latestURL: "2.1.337"
+        case manifestURL: manifestEntry(#"{"checksum": "\#(checksum)", "size": \#(size)}"#)
+        default: throw .network("HTTP 404")
+        }
+    }
+
+    func download(_ url: URL, to destination: URL) async throws(InstallError) {
+        guard url.absoluteString == binaryURL, FileManager.default.createFile(atPath: destination.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: destination)
+        else { throw .network("couldn't save the download") }
+        defer { try? handle.close() }
+        do { try handle.truncate(atOffset: UInt64(size)) } catch { throw .network("couldn't save the download") }
+    }
+}
+
+/// The highest physical footprint this process has had so far.
+private func peakFootprint() -> Int64 {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(task_self_trap(), task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return result == KERN_SUCCESS ? info.ledger_phys_footprint_peak : 0
+}
+
 private final class Recorded<Value: Sendable>: Sendable {
     private let values = Mutex<[Value]>([])
     func append(_ value: Value) { values.withLock { $0.append(value) } }
@@ -150,6 +185,35 @@ struct ClaudeInstallerTests {
         await #expect(throws: InstallError.installFailed(exitCode: 1, output: "boom")) {
             try await installer(FakeReleaseFetcher(answers: answers()), runner).install()
         }
+        #expect(downloadsAreEmpty)
+    }
+
+    @Test func aLongInstallFailureStaysWithinTheMenuLimit() async throws {
+        // Cut at 200, the reason would end in ". "; both go.
+        let line = String(repeating: "x", count: 172) + ". " + String(repeating: "y", count: 126)
+        let runner = FakeCommandRunner { _ in .finished(status: 1, stdout: "", stderr: line + "\n") }
+        let error = try #require(await #expect(throws: InstallError.self) {
+            try await installer(FakeReleaseFetcher(answers: answers()), runner).install()
+        })
+        #expect(error.reason == "setup exited with code 1: " + String(repeating: "x", count: 172))
+        #expect(error.reason.count <= 200)
+    }
+
+    /// The download is about 400 MB; reading it in chunks must not keep the chunks alive until the
+    /// end. Peak footprint (dirty memory, so a file another test maps doesn't count) is per process,
+    /// so the margin is wide: a regression adds the whole 256 MiB.
+    @Test func hashesTheDownloadWithoutHoldingItInMemory() async {
+        let size: Int64 = 256 << 20
+        let before = peakFootprint()
+        // Not signed means the checksum matched: the whole file was read.
+        await #expect(throws: InstallError.notSigned) {
+            try await ClaudeInstaller(
+                fetcher: ZerosFetcher(size: size, checksum: "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484"),
+                runner: FakeCommandRunner(), downloadsDirectory: downloads, platform: "darwin-arm64", verify: { _ in false }
+            ).install()
+        }
+        let growth = peakFootprint() - before
+        #expect(growth < 64 << 20)
         #expect(downloadsAreEmpty)
     }
 

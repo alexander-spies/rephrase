@@ -19,7 +19,8 @@ public enum InstallError: Error, Equatable, Sendable {
         case .damagedDownload: "the download was damaged"
         case .notSigned: "the download isn't signed by Anthropic"
         case .installFailed(let code, let output) where output.isEmpty: "setup exited with code \(code)"
-        case .installFailed(let code, let output): "setup exited with code \(code): \(output)"
+        // `output` alone may already take up the menu's 200 characters.
+        case .installFailed(let code, let output): ClaudeSetupStatus.capped("setup exited with code \(code): \(output)")
         case .timedOut: "it took longer than 10 minutes"
         }
     }
@@ -160,7 +161,9 @@ public struct ClaudeInstaller: ClaudeInstalling {
     }
 
     /// Size first, which is cheap, then SHA-256, read in chunks so the file never sits in memory
-    /// as a whole. The bytes are counted again while hashing: the file must not have grown since.
+    /// as a whole: Foundation hands each chunk out autoreleased, so each read gets its own pool,
+    /// or every chunk would stay alive until the check is over. The bytes are counted again while
+    /// hashing: the file must not have grown since.
     private static func check(_ file: URL, against expected: ManifestEntry) throws(InstallError) {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
               attributes[.type] as? FileAttributeType == .typeRegular,
@@ -174,7 +177,7 @@ public struct ClaudeInstaller: ClaudeInstalling {
         while true {
             try checkCancellation()
             let chunk: Data?
-            do { chunk = try handle.read(upToCount: 1 << 20) } catch { throw .damagedDownload }
+            do { chunk = try autoreleasepool { try handle.read(upToCount: 1 << 20) } } catch { throw .damagedDownload }
             guard let chunk, !chunk.isEmpty else { break }
             hasher.update(data: chunk)
             count += Int64(chunk.count)

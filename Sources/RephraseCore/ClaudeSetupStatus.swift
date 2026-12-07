@@ -184,8 +184,12 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         line = line.trimmingCharacters(in: .whitespaces)
         if line.hasPrefix("Login failed: ") { line.removeFirst("Login failed: ".count) }
         line = withoutTrailingPeriods(line.trimmingCharacters(in: .whitespaces))
-        // A cut can land right behind a period or a space.
-        return withoutTrailingPeriods(String(line.prefix(maxReasonLength)))
+        return capped(line)
+    }
+
+    /// At most 200 characters, without trailing periods or spaces: a cut can land right behind one.
+    static func capped(_ reason: String) -> String {
+        withoutTrailingPeriods(String(reason.prefix(maxReasonLength)))
     }
 
     private static let maxReasonLength = 200
