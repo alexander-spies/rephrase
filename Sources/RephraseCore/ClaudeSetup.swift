@@ -43,7 +43,10 @@ public final class ClaudeSetup {
     /// finds predates them, and it must not keep their own check from running.
     private var runningCheck: Int?
     private var checksStarted = 0
+    private var installTask: Task<InstallError?, Never>?
     private var loginTask: Task<ProcessOutcome, Never>?
+    /// Rephrase quits: nothing starts any more.
+    private var isStopped = false
 
     public init(
         locate: @escaping @Sendable () -> ClaudeLocation, runner: any CommandRunning, installer: any ClaudeInstalling,
@@ -58,7 +61,7 @@ public final class ClaudeSetup {
     /// Looks for `claude` and asks it about the login. Spends no tokens: `auth status` is local.
     /// Does nothing while an install or login runs, or while another check does.
     public func check() async {
-        guard !isSettingUp, runningCheck == nil else { return }
+        guard !isStopped, !isSettingUp, runningCheck == nil else { return }
         checksStarted += 1
         let id = checksStarted
         runningCheck = id
@@ -70,6 +73,7 @@ public final class ClaudeSetup {
 
     /// Install and log in are ignored while one of them runs.
     public func perform(_ action: SetupAction) async {
+        guard !isStopped else { return }
         switch action {
         case .check:
             guard !isSettingUp else { return }
@@ -92,6 +96,14 @@ public final class ClaudeSetup {
         loginTask?.cancel()
     }
 
+    /// For when Rephrase quits: stops a running install or login, so that neither the download
+    /// nor `claude` outlives it, and starts nothing after that.
+    public func stop() {
+        isStopped = true
+        installTask?.cancel()
+        loginTask?.cancel()
+    }
+
     public func rephraseFinished(_ outcome: RunOutcome) {
         status.apply(rephrase: outcome)
     }
@@ -101,8 +113,14 @@ public final class ClaudeSetup {
     /// Returns whether a login followed the install and succeeded.
     private func installThenLogIn() async -> Bool {
         status.installStarted()
-        if let error = await Self.install(with: installer, deadline: timing.installTimeout) {
-            status.installFailed(error.reason)
+        let task = Task { [installer, deadline = timing.installTimeout] in
+            await Self.install(with: installer, deadline: deadline)
+        }
+        installTask = task
+        let failure = await task.value
+        installTask = nil
+        if let failure {
+            status.installFailed(failure.reason)
             return false
         }
         let location = await find()
@@ -134,6 +152,7 @@ public final class ClaudeSetup {
 
     /// Runs the browser login with the `claude` just found; returns whether it succeeded.
     private func logIn(with claude: URL) async -> Bool {
+        guard !isStopped else { return false }
         let (runner, timeout) = (runner, timing.loginTimeout)
         let task = Task {
             await runner.run(claude, arguments: ["auth", "login", "--claudeai"], workingDirectory: nil, timeout: timeout)

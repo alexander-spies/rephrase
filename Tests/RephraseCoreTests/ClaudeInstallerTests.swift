@@ -101,6 +101,21 @@ struct ClaudeInstallerTests {
         #expect(runner.calls.count == 1)
     }
 
+    @Test func deletesDownloadsThatAnEarlierRunLeftBehind() async throws {
+        let leftovers = ["claude-2.1.300-darwin-arm64", "claude-2.1.299-darwin-x64"]
+        // Not named the way the installer names a download, or not a file.
+        let others = ["notes.txt", "claude-notes", "claude-2.1.300-darwin-arm64.txt", "claude-2.1.300-linux-x64"]
+        for name in leftovers + others { try Data("x".utf8).write(to: downloads.appending(path: name)) }
+        try FileManager.default.createDirectory(
+            at: downloads.appending(path: "claude-2.1.298-darwin-arm64"), withIntermediateDirectories: false)
+        // It fails right after the start; the leftovers go anyway.
+        await #expect(throws: InstallError.unexpectedVersion) {
+            try await installer(FakeReleaseFetcher(answers: answers(latest: "garbage"))).install()
+        }
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: downloads.path)
+        #expect(Set(remaining) == Set(others + ["claude-2.1.298-darwin-arm64"]))
+    }
+
     @Test(arguments: ["<html>Bad Gateway</html>", "../2.1.0", "2", "2.1.", "２.1.337"])
     func rejectsAnUnexpectedVersion(latest: String) async {
         let fetcher = FakeReleaseFetcher(answers: answers(latest: latest))

@@ -92,6 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchCheck(setup, notifier: notifier)
     }
 
+    /// A login or an installation must not outlive Rephrase: `claude` would keep waiting for the
+    /// browser, or the download would keep going. A download that is already saved goes when the
+    /// next installation starts.
+    func applicationWillTerminate(_ notification: Notification) {
+        setup?.stop()
+    }
+
     /// The first check of Claude Code. It runs off the main thread (the app stays responsive),
     /// and its notice comes after the startup notices above, so it is the one the menu keeps.
     private func launchCheck(_ setup: ClaudeSetup, notifier: UserNotifier) {

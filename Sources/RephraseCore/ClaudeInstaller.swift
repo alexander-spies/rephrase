@@ -60,7 +60,7 @@ public protocol ClaudeInstalling: Sendable {
 /// with it. It reads the latest version and its manifest, downloads this Mac's binary into a
 /// folder of Rephrase's own, checks size, SHA-256 and Anthropic's signature, and only then runs
 /// `<binary> install`, which puts the launcher at `~/.local/bin/claude`. The download is deleted
-/// whatever the outcome.
+/// whatever the outcome, and should Rephrase quit before that, at the start of the next installation.
 public struct ClaudeInstaller: ClaudeInstalling {
     public static let baseURL = URL(string: "https://downloads.claude.ai/claude-code-releases")!
 
@@ -106,6 +106,7 @@ public struct ClaudeInstaller: ClaudeInstalling {
     }
 
     private func checkedInstall() async throws(InstallError) {
+        removeLeftoverDownloads()
         let version = try await latestVersion()
         let expected = try await manifestEntry(version: version)
         try? FileManager.default.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
@@ -129,6 +130,26 @@ public struct ClaudeInstaller: ClaudeInstalling {
             throw .setupCouldNotStart(ClaudeSetupStatus.reason(from: message))
         case .timedOut, .cancelled:
             throw .timedOut
+        }
+    }
+
+    /// Deletes what an earlier installation left behind because Rephrase quit in the middle of it:
+    /// only files named the way this installer names a download, and only in its own folder.
+    private func removeLeftoverDownloads() {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: downloadsDirectory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        for file in files where Self.isDownloadName(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// `claude-<version>-<platform>`, the name `checkedInstall` gives a download.
+    static func isDownloadName(_ name: String) -> Bool {
+        guard name.hasPrefix("claude-") else { return false }
+        let rest = name.dropFirst("claude-".count)
+        return ["darwin-arm64", "darwin-x64"].contains { platform in
+            rest.hasSuffix("-" + platform) && isVersion(String(rest.dropLast(platform.count + 1)))
         }
     }
 

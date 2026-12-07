@@ -442,6 +442,55 @@ struct ClaudeSetupTests {
         #expect(h.runner.calls.map(\.arguments) == [loginArguments, statusArguments])
     }
 
+    // MARK: Quitting
+
+    @Test func stopCancelsARunningInstall() async throws {
+        let h = SetupHarness(locator: FakeLocator(.notInstalled), installer: FakeInstaller(answer: FakeInstaller.untilCancelled))
+        await h.setup.check()
+        let install = Task { await h.setup.perform(.install) }
+        try #require(await eventually { h.installer.installs == 1 })
+        h.setup.stop()
+        // Awaited only once cancelled: an installer the stop misses would wait for good.
+        try #require(await eventually { h.installer.cancellations == 1 })
+        await install.value
+        #expect(h.runner.calls.isEmpty)
+    }
+
+    @Test func stopCancelsARunningLogin() async throws {
+        let h = SetupHarness(runner: answering(login: FakeCommandRunner.untilCancelled))
+        let login = Task { await h.setup.perform(.logIn) }
+        try #require(await eventually { h.runner.calls.count == 1 })
+        h.setup.stop()
+        try #require(await eventually { h.runner.cancellations == 1 })
+        await login.value
+        // Nothing starts after a stop.
+        await h.setup.check()
+        await h.setup.perform(.check)
+        await h.setup.perform(.logIn)
+        await h.setup.perform(.install)
+        #expect(h.runner.calls.map(\.arguments) == [loginArguments])
+        #expect(h.installer.installs == 0)
+    }
+
+    @Test func stopDuringTheCheckAfterAnInstallStartsNoLogin() async throws {
+        let gate = Gate()
+        let locator = FakeLocator(.notInstalled)
+        let h = SetupHarness(
+            locator: locator,
+            runner: answering(status: { _ in
+                await gate.wait()
+                return .finished(status: 1, stdout: loggedOut, stderr: "")
+            }),
+            installer: FakeInstaller { locator.location = .found(claude) })
+        await h.setup.check()
+        let install = Task { await h.setup.perform(.install) }
+        try #require(await eventually { h.runner.calls.count == 1 })
+        h.setup.stop()
+        gate.open()
+        await install.value
+        #expect(h.runner.calls.map(\.arguments) == [statusArguments])
+    }
+
     // MARK: Rephrase outcomes
 
     @Test func rephraseOutcomesReachTheStatus() async {
