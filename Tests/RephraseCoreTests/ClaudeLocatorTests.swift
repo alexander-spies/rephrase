@@ -4,8 +4,9 @@ import Testing
 @testable import RephraseCore
 
 /// Claude Desktop's copy of claude, with the nested folders and an executable file created.
-private func desktopCopy(home: URL, version: String, id: String) -> URL {
-    let file = home.appending(path: "Library/Application Support/Claude/claude-code/\(version)/\(id)/claude.app/Contents/MacOS/claude")
+/// `folder` is `claude-code` unless a test places the same layout elsewhere.
+private func desktopCopy(home: URL, version: String, id: String, folder: String = "claude-code") -> URL {
+    let file = home.appending(path: "Library/Application Support/Claude/\(folder)/\(version)/\(id)/claude.app/Contents/MacOS/claude")
     try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try? "#!/bin/bash\n".write(to: file, atomically: true, encoding: .utf8)
     try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
@@ -31,6 +32,13 @@ private func onlyIn(_ home: URL) -> (String) -> Bool {
         isExecutable: { _ in true }, isTrusted: { _ in false }) == .configuredPathUntrusted(path: "/x/claude"))
 }
 
+@Test func untrustedConfiguredPathDoesNotFallBackToAStandardPlace() {
+    let home = URL(filePath: "/Users/a")
+    #expect(ClaudeLocator.locate(configuredPath: "/x/claude", home: home,
+        isExecutable: { ["/x/claude", "/Users/a/.local/bin/claude"].contains($0) },
+        isTrusted: { $0.path == "/Users/a/.local/bin/claude" }) == .configuredPathUntrusted(path: "/x/claude"))
+}
+
 @Test func configuredPathExpandsTheTilde() {
     let home = URL(filePath: "/Users/a")
     #expect(ClaudeLocator.locate(configuredPath: "~/bin/claude", home: home,
@@ -54,9 +62,17 @@ private func onlyIn(_ home: URL) -> (String) -> Bool {
     _ = desktopCopy(home: home, version: "2.1.9", id: "aaa")
     _ = desktopCopy(home: home, version: "2.1.10", id: "bbb")
     let newest = desktopCopy(home: home, version: "2.1.335", id: "b86f1352acdc")
-    try FileManager.default.createDirectory(at: home.appending(path: "Library/Application Support/Claude/claude-code/next-tmp"), withIntermediateDirectories: true)
+    _ = desktopCopy(home: home, version: "next-tmp", id: "x")
     #expect(ClaudeLocator.locate(configuredPath: nil, home: home, isExecutable: onlyIn(home), isTrusted: { _ in true })
         == .found(newest.resolvingSymlinksInPath()))
+}
+
+@Test func skipsDesktopFoldersThatAreNotVersions() {
+    let home = tempDir()
+    for name in ["next-tmp", "latest", "2.1.x", "2..1", "2.1.335-beta"] {
+        _ = desktopCopy(home: home, version: name, id: "x")
+    }
+    #expect(ClaudeLocator.locate(configuredPath: nil, home: home, isExecutable: onlyIn(home), isTrusted: { _ in true }) == .notInstalled)
 }
 
 @Test func fallsBackToAnOlderDesktopCopyWhenTheNewestFailsTheCheck() {
@@ -83,6 +99,8 @@ private func onlyIn(_ home: URL) -> (String) -> Bool {
     try FileManager.default.createDirectory(at: vm.deletingLastPathComponent(), withIntermediateDirectories: true)
     try "#!/bin/bash\n".write(to: vm, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: vm.path)
+    // Even a copy laid out like Claude Desktop's macOS one doesn't count under claude-code-vm.
+    _ = desktopCopy(home: home, version: "2.1.335", id: "ccc", folder: "claude-code-vm")
     #expect(ClaudeLocator.locate(configuredPath: nil, home: home, isExecutable: onlyIn(home), isTrusted: { _ in true }) == .notInstalled)
 }
 
