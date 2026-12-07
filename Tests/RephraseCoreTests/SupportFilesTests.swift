@@ -35,6 +35,21 @@ private func prompt(_ name: String, _ text: String, in files: SupportFiles) thro
     #expect(files.readPrompts() == [SavedPrompt(title: "Upper", text: "keep")])
 }
 
+@Test func followsSymlinkedPromptsFolderAndFiles() throws {
+    let shared = tempDir()
+    try "from the linked folder".write(to: shared.appending(path: "Shared.md"), atomically: true, encoding: .utf8)
+    let realFile = tempDir().appending(path: "real.md")
+    try "from the linked file".write(to: realFile, atomically: true, encoding: .utf8)
+    try FileManager.default.createSymbolicLink(at: shared.appending(path: "Linked.md"), withDestinationURL: realFile)
+    try FileManager.default.createSymbolicLink(at: shared.appending(path: "Folder.md"), withDestinationURL: tempDir())
+    let files = SupportFiles(directory: tempDir())
+    try FileManager.default.createSymbolicLink(at: files.directory.appending(path: "prompts"), withDestinationURL: shared)
+    #expect(files.readPrompts() == [
+        SavedPrompt(title: "Linked", text: "from the linked file"),
+        SavedPrompt(title: "Shared", text: "from the linked folder"),
+    ])
+}
+
 @Test func missingPromptsFolderReadsAsNoPrompts() {
     #expect(SupportFiles(directory: tempDir()).readPrompts().isEmpty)
 }

@@ -55,13 +55,16 @@ public struct SupportFiles: Sendable {
 
     /// Every visible `.md` file in the prompts folder with text in it, sorted like Finder sorts names.
     /// Folders, other files and files that aren't UTF-8 are left out. A missing folder gives none.
+    /// The folder and its files may be symlinks, e.g. to share prompts through a synced folder.
     public func readPrompts() -> [SavedPrompt] {
+        // Listing a symlinked folder by its link fails with ENOTDIR, so resolve it first.
         let urls = (try? FileManager.default.contentsOfDirectory(
-            at: promptsDirectory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles
+            at: promptsDirectory.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: .skipsHiddenFiles
         )) ?? []
         return urls
             .filter { $0.pathExtension.lowercased() == "md" }
-            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            // Checked on the link's target: a link to a folder or a FIFO must stay out like the real thing.
+            .filter { (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
             .compactMap { url in
                 guard let text = try? String(contentsOf: url, encoding: .utf8),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
