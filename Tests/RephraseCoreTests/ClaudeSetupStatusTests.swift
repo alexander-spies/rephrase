@@ -188,3 +188,81 @@ import Testing
     #expect(ClaudeSetupStatus.reason(from: "") == "")
     #expect(ClaudeSetupStatus.reason(from: " \n\t\n") == "")
 }
+
+@Test func failuresSurviveRephraseErrors() {
+    var install = ClaudeSetupStatus()
+    install.installFailed("r")
+    install.apply(rephrase: .aborted(.claudeNotFound))
+    #expect(install.state == .installFailed("r"))
+    install.apply(rephrase: .aborted(.claudePathMissing))
+    #expect(install.state == .installFailed("r"))
+    install.apply(rephrase: .aborted(.claudeUntrusted("/tmp/claude")))
+    #expect(install.state == .installFailed("r"))
+    #expect(install.state.offersInstallGuide)
+
+    var login = ClaudeSetupStatus()
+    login.loginStarted()
+    login.loginEnded(.failed("r"))
+    login.apply(rephrase: .aborted(.notLoggedIn))
+    #expect(login.state == .loginFailed("r"))
+    login.apply(check: .ready(email: "a@b.c"))
+    #expect(login.state == .loginFailed("r"))
+}
+
+@Test func aRejectedLoginDoesNotWipeALoginFailure() {
+    var status = ClaudeSetupStatus()
+    status.apply(check: .ready(email: "a@b.c"))
+    status.apply(rephrase: .aborted(.notLoggedIn))
+    status.loginStarted()
+    status.loginEnded(.failed("r"))
+    status.apply(check: .ready(email: "a@b.c"))
+    #expect(status.state == .loginFailed("r"))
+    status.loginStarted()
+    status.loginEnded(.gaveUp)
+    status.apply(check: .ready(email: "a@b.c"))
+    #expect(status.state == .notLoggedIn)
+}
+
+@Test func aRejectionDuringLoginIsNotForgotten() {
+    var status = ClaudeSetupStatus()
+    status.apply(check: .ready(email: "a@b.c"))
+    status.loginStarted()
+    status.apply(rephrase: .aborted(.notLoggedIn))
+    #expect(status.state == .waitingForLogin)
+    status.loginEnded(.gaveUp)
+    status.apply(check: .ready(email: "a@b.c"))
+    #expect(status.state == .notLoggedIn)
+}
+
+@Test func aRejectionDuringInstallIsForgottenOnceALoginSucceeds() {
+    var status = ClaudeSetupStatus()
+    status.installStarted()
+    status.apply(rephrase: .aborted(.notLoggedIn))
+    #expect(status.state == .installing)
+    status.loginStarted()
+    status.loginEnded(.succeeded)
+    #expect(status.state == .checking)
+    status.apply(check: .ready(email: nil))
+    #expect(status.state == .ready(email: nil))
+}
+
+@Test func reasonDropsEscapeSequencesWithTheirBodies() {
+    #expect(ClaudeSetupStatus.reason(from: "\u{1B}[31mError: boom\u{1B}[0m\n") == "Error: boom")
+    #expect(ClaudeSetupStatus.reason(from: "\u{1B}[1;38;5;196mred\u{1B}[0m text.") == "red text")
+    #expect(ClaudeSetupStatus.reason(from: "\u{1B}]8;;https://x.test\u{1B}\\link\u{1B}]8;;\u{1B}\\ here") == "link here")
+    #expect(ClaudeSetupStatus.reason(from: "\u{1B}]0;title\u{07}done") == "done")
+    // Unterminated: the damage stops at the line break.
+    #expect(ClaudeSetupStatus.reason(from: "first\n\u{1B}]8;;never ends\nlast line") == "last line")
+    #expect(ClaudeSetupStatus.reason(from: "a\u{1B}") == "a")
+}
+
+@Test func reasonNeverEndsInAPeriodOrSpaceAfterTheCap() {
+    let cutAtPeriod = String(repeating: "a", count: 199) + "." + String(repeating: "b", count: 50)
+    #expect(ClaudeSetupStatus.reason(from: cutAtPeriod) == String(repeating: "a", count: 199))
+    let cutAtSpace = String(repeating: "a", count: 199) + " " + String(repeating: "b", count: 50)
+    let reason = ClaudeSetupStatus.reason(from: cutAtSpace)
+    #expect(reason == String(repeating: "a", count: 199))
+    #expect(reason.count <= 200)
+    let cutAtMixture = String(repeating: "a", count: 196) + " . ." + String(repeating: "b", count: 50)
+    #expect(ClaudeSetupStatus.reason(from: cutAtMixture) == String(repeating: "a", count: 196))
+}

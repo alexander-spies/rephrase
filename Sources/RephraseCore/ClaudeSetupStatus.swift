@@ -108,7 +108,11 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         switch result {
         case .ready(let email):
             lastEmail = email
-            state = loginRejected ? .notLoggedIn : .ready(email: email)
+            if loginRejected {
+                replaceUnlessFailed(with: .notLoggedIn)
+            } else {
+                state = .ready(email: email)
+            }
         case .failed(let reason):
             // A quiet check that fails must not wipe out what the menu knows already.
             switch state {
@@ -123,17 +127,19 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
     }
 
     public mutating func apply(rephrase outcome: RunOutcome) {
+        // The line stays as it is while Rephrase installs or logs in, but the rejection counts:
+        // stale credentials must not turn into "connected" once the login is over.
+        if case .aborted(.notLoggedIn) = outcome { loginRejected = true }
         guard !isWorking else { return }
         switch outcome {
         case .aborted(.notLoggedIn):
-            loginRejected = true
-            state = .notLoggedIn
+            replaceUnlessFailed(with: .notLoggedIn)
         case .aborted(.claudeNotFound):
-            state = .notInstalled
+            replaceUnlessFailed(with: .notInstalled)
         case .aborted(.claudePathMissing):
-            state = .configuredPathMissing
+            replaceUnlessFailed(with: .configuredPathMissing)
         case .aborted(.claudeUntrusted):
-            state = .configuredPathUntrusted
+            replaceUnlessFailed(with: .configuredPathUntrusted)
         case .replaced, .resultHeld:
             loginRejected = false
             if state == .notLoggedIn { state = .ready(email: lastEmail) }
@@ -160,8 +166,9 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         }
     }
 
-    /// An install or login failure keeps its reason until a check finds Claude Code ready or
-    /// the user tries again.
+    /// An install or login failure keeps its reason until a check finds Claude Code ready (and
+    /// no rejected login is remembered) or the user tries again. Neither a quiet check nor a
+    /// rephrase outcome may replace it with a vaguer line.
     private mutating func replaceUnlessFailed(with new: ClaudeSetupState) {
         switch state {
         case .installFailed, .loginFailed: break
@@ -171,13 +178,56 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
 
     /// One short line out of whatever a failed command printed, for the menu.
     public static func reason(from output: String) -> String {
-        let lines = ResponseCleaner.withoutControls(output).components(separatedBy: .newlines)
-        var line = lines.last { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+        let text = ResponseCleaner.withoutControls(withoutEscapeSequences(output))
+        var line = text.components(separatedBy: .newlines)
+            .last { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
         line = line.trimmingCharacters(in: .whitespaces)
         if line.hasPrefix("Login failed: ") { line.removeFirst("Login failed: ".count) }
-        line = line.trimmingCharacters(in: .whitespaces)
-        while line.hasSuffix(".") { line.removeLast() }
-        line = line.trimmingCharacters(in: .whitespaces)
-        return String(line.prefix(200))
+        line = withoutTrailingPeriods(line.trimmingCharacters(in: .whitespaces))
+        // A cut can land right behind a period or a space.
+        return withoutTrailingPeriods(String(line.prefix(maxReasonLength)))
+    }
+
+    private static let maxReasonLength = 200
+
+    private static func withoutTrailingPeriods(_ text: String) -> String {
+        var text = text
+        while let last = text.last, last == "." || last.isWhitespace { text.removeLast() }
+        return text
+    }
+
+    /// Removes CSI (ESC [ ... final byte) and OSC (ESC ] ... BEL or ESC \) sequences with
+    /// their bodies; stripping only the control characters would leave `[31m` behind. An
+    /// unterminated sequence ends at the next line break or invalid byte.
+    private static func withoutEscapeSequences(_ text: String) -> String {
+        let scalars = Array(text.unicodeScalars)
+        var kept = String.UnicodeScalarView()
+        var i = 0
+        while i < scalars.count {
+            guard scalars[i].value == 0x1B, i + 1 < scalars.count else {
+                kept.append(scalars[i])
+                i += 1
+                continue
+            }
+            switch scalars[i + 1].value {
+            case 0x5B:  // [
+                i += 2
+                while i < scalars.count, (0x20...0x3F).contains(scalars[i].value) { i += 1 }
+                if i < scalars.count, (0x40...0x7E).contains(scalars[i].value) { i += 1 }
+            case 0x5D:  // ]
+                i += 2
+                while i < scalars.count {
+                    let value = scalars[i].value
+                    if value == 0x0A { break }
+                    if value == 0x07 { i += 1; break }
+                    if value == 0x1B, i + 1 < scalars.count, scalars[i + 1].value == 0x5C { i += 2; break }
+                    i += 1
+                }
+            default:
+                kept.append(scalars[i])  // a lone ESC; withoutControls drops it
+                i += 1
+            }
+        }
+        return String(kept)
     }
 }
