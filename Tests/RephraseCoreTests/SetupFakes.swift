@@ -79,7 +79,7 @@ final class FakeReleaseFetcher: ReleaseFetching {
         let key = url.absoluteString
         requested.withLock { $0.append(key) }
         try await settle(key)
-        guard let answer = answers[key] else { throw .network("HTTP 404") }
+        guard let answer = answers[key] else { throw .serverAnswered(statusCode: 404) }
         return answer
     }
 
@@ -90,11 +90,11 @@ final class FakeReleaseFetcher: ReleaseFetching {
             do {
                 try Data(answer.utf8).write(to: destination)
             } catch {
-                throw .network("couldn't save the download")
+                throw .couldNotSave
             }
         }
         try await settle(key)
-        guard answers[key] != nil else { throw .network("HTTP 404") }
+        guard answers[key] != nil else { throw .serverAnswered(statusCode: 404) }
     }
 
     /// Hangs or fails as configured for that URL.

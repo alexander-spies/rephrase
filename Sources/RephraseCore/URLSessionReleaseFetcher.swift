@@ -1,8 +1,8 @@
 import Foundation
 
 /// Fetches Anthropic's release files over HTTPS from `downloads.claude.ai` and nowhere else: a
-/// redirect to another host or to plain HTTP is refused, and the redirect answer then fails like
-/// any other answer but 200. Cancelling the calling task cancels the request.
+/// redirect to another host or to plain HTTP is refused, and the redirect answer then fails the
+/// request. Cancelling the calling task cancels the request.
 public struct URLSessionReleaseFetcher: ReleaseFetching {
     private static let host = "downloads.claude.ai"
 
@@ -26,9 +26,9 @@ public struct URLSessionReleaseFetcher: ReleaseFetching {
         do {
             (data, response) = try await Self.session.data(for: URLRequest(url: url), delegate: RedirectGuard())
         } catch {
-            throw Self.networkError(error)
+            throw Self.installError(for: error)
         }
-        try Self.requireOK(response)
+        if let failure = Self.installError(for: response) { throw failure }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -38,52 +38,54 @@ public struct URLSessionReleaseFetcher: ReleaseFetching {
         do {
             (temporary, response) = try await Self.session.download(for: URLRequest(url: url), delegate: RedirectGuard())
         } catch {
-            throw Self.networkError(error)
+            throw Self.installError(for: error)
         }
         // Unlike the callback API, the async one leaves its temporary file to the caller.
         defer { try? FileManager.default.removeItem(at: temporary) }
-        try Self.requireOK(response)
+        if let failure = Self.installError(for: response) { throw failure }
         do {
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporary, to: destination)
         } catch {
-            throw .network("couldn't save the download")
+            throw .couldNotSave
         }
     }
 
     private static func requireAllowed(_ url: URL) throws(InstallError) {
-        guard allowsRedirect(to: url) else { throw .network("not Anthropic's download server") }
+        guard allowsRedirect(to: url) else { throw .downloadFailed("not Anthropic's download server") }
     }
 
-    private static func requireOK(_ response: URLResponse) throws(InstallError) {
-        guard let http = response as? HTTPURLResponse else { throw .network("unexpected answer") }
-        guard http.statusCode == 200 else { throw .network("HTTP \(http.statusCode)") }
+    /// Why an answer isn't the file, or nil when it is. The redirect guard refuses a redirect by
+    /// handing back the redirect answer itself (URLSession follows every other one), so a 3xx
+    /// means it led somewhere else.
+    static func installError(for response: URLResponse) -> InstallError? {
+        guard let http = response as? HTTPURLResponse else { return .downloadFailed("unexpected answer") }
+        if (300..<400).contains(http.statusCode) { return .redirected }
+        guard http.statusCode == 200 else { return .serverAnswered(statusCode: http.statusCode) }
         // Every hop went through the redirect guard; this only makes sure of where it ended.
-        guard let url = http.url, allowsRedirect(to: url) else { throw .network("not Anthropic's download server") }
+        guard let url = http.url, allowsRedirect(to: url) else { return .redirected }
+        return nil
     }
 
-    private static func networkError(_ error: any Error) -> InstallError {
-        guard let error = error as? URLError else { return .network("unexpected error") }
-        return .network(shortDescription(of: error))
-    }
-
-    /// A few words for the menu line, in English like the rest of it (`localizedDescription` is
-    /// a whole sentence in the system language).
-    static func shortDescription(of error: URLError) -> String {
+    /// Only errors about the connection read as "no connection", in a few words of English like
+    /// the rest of the menu line (`localizedDescription` is a whole sentence in the system language).
+    static func installError(for error: any Error) -> InstallError {
+        guard let error = error as? URLError else { return .downloadFailed("unexpected error") }
         switch error.code {
-        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: "offline"
-        case .timedOut: "timed out"
-        case .cannotFindHost, .dnsLookupFailed: "server not found"
-        case .cannotConnectToHost: "server not reachable"
-        case .networkConnectionLost: "connection lost"
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .network("offline")
+        case .timedOut: return .network("timed out")
+        case .cannotFindHost, .dnsLookupFailed: return .network("server not found")
+        case .cannotConnectToHost: return .network("server not reachable")
+        case .networkConnectionLost: return .network("connection lost")
         case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
              .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
              .clientCertificateRequired:
-            "secure connection failed"
-        case .cancelled: "cancelled"
-        case .cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotMoveFile, .cannotRemoveFile:
-            "couldn't save the download"
-        default: "error \(error.code.rawValue)"
+            return .network("secure connection failed")
+        case .cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotMoveFile, .cannotRemoveFile,
+             .cannotCloseFile:
+            return .couldNotSave
+        case .cancelled: return .downloadFailed("cancelled")
+        default: return .downloadFailed("error \(error.code.rawValue)")
         }
     }
 

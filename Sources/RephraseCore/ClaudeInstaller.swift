@@ -3,23 +3,39 @@ import Foundation
 
 /// Why Rephrase couldn't install Claude Code.
 public enum InstallError: Error, Equatable, Sendable {
+    /// Anthropic's download server couldn't be reached; the detail says how, in a few words.
     case network(String)
+    /// The server answered, but with this HTTP status instead of the file.
+    case serverAnswered(statusCode: Int)
+    /// A redirect led away from Anthropic's download server, or to plain HTTP.
+    case redirected
+    /// The request failed some other way; the detail names it.
+    case downloadFailed(String)
+    case couldNotSave
     case unexpectedVersion
     case badManifest
     case damagedDownload
     case notSigned
+    /// `<binary> install` didn't start; the detail is the system's reason.
+    case setupCouldNotStart(String)
     case installFailed(exitCode: Int32, output: String)
     case timedOut
 
-    /// For the menu line "Couldn't install Claude Code: <reason>".
+    /// For the menu line "Couldn't install Claude Code: <reason>". A detail alone may already
+    /// take up the menu's 200 characters, so every line with one is capped.
     public var reason: String {
         switch self {
-        case .network(let detail): "no connection to Anthropic (\(detail))"
+        case .network(let detail): ClaudeSetupStatus.capped("no connection to Anthropic (\(detail))")
+        case .serverAnswered(let code): "Anthropic's download server answered HTTP \(code)"
+        case .redirected: "the download was redirected to an unexpected address"
+        case .downloadFailed(let detail): ClaudeSetupStatus.capped("the download failed (\(detail))")
+        case .couldNotSave: "couldn't save the download"
         case .unexpectedVersion, .badManifest: "Anthropic's download list looks different than expected"
         case .damagedDownload: "the download was damaged"
         case .notSigned: "the download isn't signed by Anthropic"
+        case .setupCouldNotStart(let detail) where detail.isEmpty: "couldn't start Claude Code's setup"
+        case .setupCouldNotStart(let detail): ClaudeSetupStatus.capped("couldn't start Claude Code's setup: \(detail)")
         case .installFailed(let code, let output) where output.isEmpty: "setup exited with code \(code)"
-        // `output` alone may already take up the menu's 200 characters.
         case .installFailed(let code, let output): ClaudeSetupStatus.capped("setup exited with code \(code): \(output)")
         case .timedOut: "it took longer than 10 minutes"
         }
@@ -110,8 +126,7 @@ public struct ClaudeInstaller: ClaudeInstalling {
             let reason = ClaudeSetupStatus.reason(from: stderr)
             throw .installFailed(exitCode: status, output: reason.isEmpty ? ClaudeSetupStatus.reason(from: stdout) : reason)
         case .launchFailed(let message):
-            // It never ran, so there is no exit code; -1 keeps the reason in the same shape.
-            throw .installFailed(exitCode: -1, output: ClaudeSetupStatus.reason(from: message))
+            throw .setupCouldNotStart(ClaudeSetupStatus.reason(from: message))
         case .timedOut, .cancelled:
             throw .timedOut
         }

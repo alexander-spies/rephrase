@@ -30,16 +30,16 @@ private struct ZerosFetcher: ReleaseFetching {
         switch url.absoluteString {
         case latestURL: "2.1.337"
         case manifestURL: manifestEntry(#"{"checksum": "\#(checksum)", "size": \#(size)}"#)
-        default: throw .network("HTTP 404")
+        default: throw .serverAnswered(statusCode: 404)
         }
     }
 
     func download(_ url: URL, to destination: URL) async throws(InstallError) {
         guard url.absoluteString == binaryURL, FileManager.default.createFile(atPath: destination.path, contents: nil),
               let handle = try? FileHandle(forWritingTo: destination)
-        else { throw .network("couldn't save the download") }
+        else { throw .couldNotSave }
         defer { try? handle.close() }
-        do { try handle.truncate(atOffset: UInt64(size)) } catch { throw .network("couldn't save the download") }
+        do { try handle.truncate(atOffset: UInt64(size)) } catch { throw .couldNotSave }
     }
 }
 
@@ -233,11 +233,12 @@ struct ClaudeInstallerTests {
         #expect(downloadsAreEmpty)
     }
 
-    @Test func anInstallStepThatCouldNotStartSaysWhy() async {
+    @Test func anInstallStepThatCouldNotStartSaysWhy() async throws {
         let runner = FakeCommandRunner { _ in .launchFailed("Permission denied.") }
-        await #expect(throws: InstallError.installFailed(exitCode: -1, output: "Permission denied")) {
+        let error = try #require(await #expect(throws: InstallError.setupCouldNotStart("Permission denied")) {
             try await installer(FakeReleaseFetcher(answers: answers()), runner).install()
-        }
+        })
+        #expect(error.reason == "couldn't start Claude Code's setup: Permission denied")
         #expect(downloadsAreEmpty)
     }
 
@@ -290,6 +291,20 @@ struct ClaudeInstallerTests {
         #expect(InstallError.installFailed(exitCode: 3, output: "boom").reason == "setup exited with code 3: boom")
         #expect(InstallError.installFailed(exitCode: 3, output: "").reason == "setup exited with code 3")
         #expect(InstallError.timedOut.reason == "it took longer than 10 minutes")
+        #expect(InstallError.network("offline").reason == "no connection to Anthropic (offline)")
+        #expect(InstallError.serverAnswered(statusCode: 404).reason == "Anthropic's download server answered HTTP 404")
+        #expect(InstallError.redirected.reason == "the download was redirected to an unexpected address")
+        #expect(InstallError.couldNotSave.reason == "couldn't save the download")
+        #expect(InstallError.downloadFailed("error -1011").reason == "the download failed (error -1011)")
+        #expect(InstallError.setupCouldNotStart("Permission denied").reason == "couldn't start Claude Code's setup: Permission denied")
+        #expect(InstallError.setupCouldNotStart("").reason == "couldn't start Claude Code's setup")
+    }
+
+    @Test func reasonsWithADetailStayWithinTheMenuLimit() {
+        let detail = String(repeating: "x", count: 300)
+        for error in [InstallError.network(detail), .downloadFailed(detail), .setupCouldNotStart(detail)] {
+            #expect(error.reason.count <= 200)
+        }
     }
 
     @Test func picksTheDownloadForThisMac() {
@@ -306,10 +321,35 @@ struct ClaudeInstallerTests {
         #expect(!URLSessionReleaseFetcher.allowsRedirect(to: try #require(URL(string: "https://downloads.claude.ai.evil.example/x"))))
     }
 
-    @Test func connectionErrorsGetAShortDescription() {
-        #expect(URLSessionReleaseFetcher.shortDescription(of: URLError(.notConnectedToInternet)) == "offline")
-        #expect(URLSessionReleaseFetcher.shortDescription(of: URLError(.timedOut)) == "timed out")
-        #expect(URLSessionReleaseFetcher.shortDescription(of: URLError(.badServerResponse)) == "error -1011")
+    @Test func onlyConnectionErrorsReadAsNoConnection() {
+        func error(_ code: URLError.Code) -> InstallError { URLSessionReleaseFetcher.installError(for: URLError(code)) }
+        #expect(error(.notConnectedToInternet) == .network("offline"))
+        #expect(error(.timedOut) == .network("timed out"))
+        #expect(error(.cannotFindHost) == .network("server not found"))
+        #expect(error(.cannotConnectToHost) == .network("server not reachable"))
+        #expect(error(.networkConnectionLost) == .network("connection lost"))
+        #expect(error(.serverCertificateUntrusted) == .network("secure connection failed"))
+        #expect(error(.cannotWriteToFile) == .couldNotSave)
+        #expect(error(.cannotCreateFile) == .couldNotSave)
+        #expect(error(.badServerResponse) == .downloadFailed("error -1011"))
+        #expect(URLSessionReleaseFetcher.installError(for: CocoaError(.fileWriteUnknown)) == .downloadFailed("unexpected error"))
+    }
+
+    @Test func answersOtherThanTheFileGetTheirOwnReason() throws {
+        let file = try #require(URL(string: "\(base)/latest"))
+        func answer(_ status: Int, at url: URL = file) throws -> HTTPURLResponse {
+            try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil))
+        }
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(200)) == nil)
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(404)) == .serverAnswered(statusCode: 404))
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(403)) == .serverAnswered(statusCode: 403))
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(503)) == .serverAnswered(statusCode: 503))
+        // The redirect guard refused to follow it.
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(302)) == .redirected)
+        #expect(URLSessionReleaseFetcher.installError(for: try answer(200, at: try #require(URL(string: "https://evil.example/x"))))
+            == .redirected)
+        let notHTTP = URLResponse(url: file, mimeType: nil, expectedContentLength: 0, textEncodingName: nil)
+        #expect(URLSessionReleaseFetcher.installError(for: notHTTP) == .downloadFailed("unexpected answer"))
     }
 
     /// Downloads and installs the real Claude Code into a scratch home folder (about 400 MB).
