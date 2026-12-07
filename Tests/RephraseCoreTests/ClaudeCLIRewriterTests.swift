@@ -8,13 +8,12 @@ private let argsFile = scratch.appending(path: "args.txt")
 private let stdinFile = scratch.appending(path: "stdin.txt")
 
 private func rewriter(
-    _ exe: URL?, system: String = "SYS", timeout: Duration = .seconds(10), workingDirectory: URL = tempDir(),
-    verify: @escaping @Sendable (URL) -> Bool = { _ in true }
+    _ exe: URL, system: String = "SYS", timeout: Duration = .seconds(10), workingDirectory: URL = tempDir(),
+    locate: (@Sendable () -> ClaudeLocation)? = nil
 ) -> ClaudeCLIRewriter {
     ClaudeCLIRewriter(
-        executable: exe, model: "sonnet", timeout: timeout, workingDirectory: workingDirectory,
+        locate: locate ?? { .found(exe) }, model: "sonnet", timeout: timeout, workingDirectory: workingDirectory,
         baseEnvironment: ["FAKE_ARGS": argsFile.path, "FAKE_STDIN": stdinFile.path, "HOME": NSHomeDirectory()],
-        verify: verify,
         systemPrompt: { system })
 }
 
@@ -59,21 +58,28 @@ private func lines(_ url: URL) throws -> [String] {
         await #expect(throws: RewriteError.emptyResponse) { try await rewriter(fakeExecutable("cat >/dev/null; echo '   '")).rewrite(draft: "x") }
     }
 
-    @Test func missingExecutableIsClaudeNotFound() async {
-        await #expect(throws: RewriteError.claudeNotFound) { try await rewriter(nil).rewrite(draft: "x") }
-    }
-
-    @Test func nonLaunchableExecutableIsClaudeNotFound() async {
-        await #expect(throws: RewriteError.claudeNotFound) { try await rewriter(URL(filePath: "/nonexistent/claude")).rewrite(draft: "x") }
-    }
-
-    @Test func refusesAnExecutableThatFailsVerification() async {
-        let ran = tempDir().appending(path: "ran")
-        let exe = fakeExecutable("touch '\(ran.path)'; echo hi")
-        await #expect(throws: RewriteError.untrustedExecutable(path: exe.path)) {
-            try await rewriter(exe, verify: { _ in false }).rewrite(draft: "x")
+    @Test func locatorOutcomesBecomeRewriteErrors() async {
+        let exe = fakeExecutable("echo hi")
+        let cases: [(ClaudeLocation, RewriteError)] = [
+            (.notInstalled, .claudeNotFound),
+            (.configuredPathMissing, .claudePathMissing),
+            (.configuredPathUntrusted(path: "/x/claude"), .untrustedExecutable(path: "/x/claude")),
+        ]
+        for (location, expected) in cases {
+            await #expect(throws: expected) { try await rewriter(exe, locate: { location }).rewrite(draft: "x") }
         }
-        #expect(!FileManager.default.fileExists(atPath: ran.path))
+    }
+
+    @Test func looksUpClaudeOnEveryRun() async throws {
+        let exe = fakeExecutable("cat >/dev/null; echo Hi")
+        let lookups = Mutex(0)
+        let subject = rewriter(exe, locate: {
+            lookups.withLock { $0 += 1 }
+            return .found(exe)
+        })
+        _ = try await subject.rewrite(draft: "one")
+        _ = try await subject.rewrite(draft: "two")
+        #expect(lookups.withLock { $0 } == 2)
     }
 
     @Test func verifiesAndLaunchesTheFileBehindASymlink() async throws {
@@ -81,22 +87,15 @@ private func lines(_ url: URL) throws -> [String] {
         let swapped = fakeExecutable("cat >/dev/null; echo swapped")
         let link = tempDir().appending(path: "claude")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
-        let checked = Mutex<[String]>([])
         // Re-points the link between the check and the launch, as an attacker racing the check would.
-        let out = try await rewriter(link, verify: { url in
-            checked.withLock { $0.append(url.path) }
-            try? FileManager.default.removeItem(at: link)
-            try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: swapped)
-            return true
+        let out = try await rewriter(link, locate: {
+            ClaudeLocator.locate(configuredPath: link.path, home: tempDir(), isTrusted: { _ in
+                try? FileManager.default.removeItem(at: link)
+                try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: swapped)
+                return true
+            })
         }).rewrite(draft: "x")
         #expect(out == "verified")
-        #expect(checked.withLock { $0 } == [real.path])
-    }
-
-    @Test func missingExecutableIsClaudeNotFoundEvenWithTheSignatureCheck() async {
-        await #expect(throws: RewriteError.claudeNotFound) {
-            try await rewriter(URL(filePath: "/nonexistent/claude"), verify: ClaudeSignature.isAnthropic).rewrite(draft: "x")
-        }
     }
 
     @Test func missingWorkingDirectoryStillRuns() async throws {

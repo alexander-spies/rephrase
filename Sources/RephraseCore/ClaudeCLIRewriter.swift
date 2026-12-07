@@ -2,6 +2,7 @@ import Foundation
 
 public enum RewriteError: Error, Equatable, Sendable {
     case claudeNotFound
+    case claudePathMissing
     case untrustedExecutable(path: String)
     case launchFailed(message: String)
     case notLoggedIn
@@ -15,29 +16,28 @@ public protocol RewriteService: Sendable {
 }
 
 public struct ClaudeCLIRewriter: RewriteService {
-    private let executable: URL?
+    private let locate: @Sendable () -> ClaudeLocation
     private let model: String
     private let timeout: Duration
     private let workingDirectory: URL
     private let baseEnvironment: [String: String]
-    private let verify: @Sendable (URL) -> Bool
     private let systemPrompt: @Sendable () -> String
 
+    /// `locate` runs on every `rewrite`, so installing or removing claude applies without a restart.
+    /// A `found` file is launched as is: the locator already resolved and checked it.
     public init(
-        executable: URL?,
+        locate: @escaping @Sendable () -> ClaudeLocation,
         model: String,
         timeout: Duration,
         workingDirectory: URL,
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
-        verify: @escaping @Sendable (URL) -> Bool = ClaudeSignature.isAnthropic,
         systemPrompt: @escaping @Sendable () -> String
     ) {
-        self.executable = executable
+        self.locate = locate
         self.model = model
         self.timeout = timeout
         self.workingDirectory = workingDirectory
         self.baseEnvironment = baseEnvironment
-        self.verify = verify
         self.systemPrompt = systemPrompt
     }
 
@@ -56,14 +56,17 @@ public struct ClaudeCLIRewriter: RewriteService {
     }
 
     public func rewrite(draft: String) async throws(RewriteError) -> String {
-        guard let executable else { throw .claudeNotFound }
-        // Launch the file that was checked: a symlink could be re-pointed in between.
-        let checked = executable.resolvingSymlinksInPath()
-        guard FileManager.default.fileExists(atPath: checked.path) else { throw .claudeNotFound }
-        guard verify(checked) else { throw .untrustedExecutable(path: checked.path) }
+        // Launch the file the locator checked, not its path again: a symlink could be re-pointed in between.
+        let executable: URL
+        switch locate() {
+        case .found(let url): executable = url
+        case .notInstalled: throw .claudeNotFound
+        case .configuredPathMissing: throw .claudePathMissing
+        case .configuredPathUntrusted(let path): throw .untrustedExecutable(path: path)
+        }
 
         let process = Process()
-        process.executableURL = checked
+        process.executableURL = executable
         // Re-read on every call so edits to the support files apply without a restart.
         process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt())
         // The support folder is missing if it couldn't be created; a missing directory fails the launch.

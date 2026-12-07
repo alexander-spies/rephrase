@@ -228,6 +228,7 @@ public final class RephraseFlow {
     private static func notice(for error: RewriteError) -> Notice {
         switch error {
         case .claudeNotFound: .claudeNotFound
+        case .claudePathMissing: .claudePathMissing
         case .untrustedExecutable(let path): .claudeUntrusted(path)
         case .launchFailed(let message): .failed(message)
         case .notLoggedIn: .notLoggedIn

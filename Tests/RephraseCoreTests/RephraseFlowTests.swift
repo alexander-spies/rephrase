@@ -104,6 +104,13 @@ struct RephraseFlowTests {
         #expect(h.pasteboard.current == .text("OLD"))
     }
 
+    @Test func claudePathMissingNamesConfig() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ throws(RewriteError) in throw .claudePathMissing })
+        #expect(await h.flow.run() == .aborted(.claudePathMissing))
+        #expect(h.notifier.notices == [.claudePathMissing])
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
     @Test func targetChangeHoldsResultAndRestoresClipboard() async {
         let h = Harness(
             clipboard: "OLD", selection: "x",

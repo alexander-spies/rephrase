@@ -21,9 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.requestAuthorization()
 
         let rewriter = ClaudeCLIRewriter(
-            executable: {
-                if case .found(let url) = ClaudeLocator.locate(configuredPath: config.claudePath, home: .homeDirectory) { url } else { nil }
-            }(),
+            locate: { ClaudeLocator.locate(configuredPath: config.claudePath, home: .homeDirectory) },
             model: config.model,
             timeout: .seconds(config.timeoutSeconds),
             workingDirectory: files.directory,

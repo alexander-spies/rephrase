@@ -25,3 +25,19 @@ import Testing
     #expect(Notice.clipboardUnreadable.message
         == "Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again.")
 }
+@Test func claudeNotFoundNoticePointsToSetUp() {
+    #expect(Notice.claudeNotFound.message
+        == "Claude Code isn't installed. Open the Rephrase menu and choose Set Up…")
+}
+@Test func claudePathMissingNoticeNamesTheConfig() {
+    #expect(Notice.claudePathMissing.message
+        == "claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase.")
+}
+@Test func notLoggedInNoticePointsToLogIn() {
+    #expect(Notice.notLoggedIn.message
+        == "Claude Code isn't logged in. Open the Rephrase menu and choose Log In…")
+}
+@Test func claudeSetupNeededNoticePointsToTheMenu() {
+    #expect(Notice.claudeSetupNeeded.message
+        == "Claude Code isn't set up yet. Open the Rephrase menu to set it up.")
+}

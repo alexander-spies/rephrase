@@ -5,6 +5,8 @@ public enum Notice: Equatable, Sendable {
     case accessibilityMissing
     case nothingSelected
     case claudeNotFound
+    case claudePathMissing
+    case claudeSetupNeeded
     case claudeUntrusted(String)
     case notLoggedIn
     case timedOut
@@ -27,11 +29,15 @@ public enum Notice: Equatable, Sendable {
         case .nothingSelected:
             "No text selected."
         case .claudeNotFound:
-            "Claude Code not found. Set its path as claudePath in config.json."
+            "Claude Code isn't installed. Open the Rephrase menu and choose Set Up…"
+        case .claudePathMissing:
+            "claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase."
+        case .claudeSetupNeeded:
+            "Claude Code isn't set up yet. Open the Rephrase menu to set it up."
         case .claudeUntrusted(let path):
             "\(path) isn't Claude Code signed by Anthropic, so Rephrase won't run it."
         case .notLoggedIn:
-            "Claude Code is not logged in. Start claude in Terminal and run /login."
+            "Claude Code isn't logged in. Open the Rephrase menu and choose Log In…"
         case .timedOut:
             "Claude didn't answer in time. Your text is unchanged."
         case .emptyResponse:
