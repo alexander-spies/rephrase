@@ -106,3 +106,122 @@ final class FakeReleaseFetcher: ReleaseFetching {
         if let failure = failures[key] { throw failure }
     }
 }
+
+/// Installs nothing: answers from a closure and counts its runs.
+final class FakeInstaller: ClaudeInstalling {
+    typealias Answer = @Sendable () async throws(InstallError) -> Void
+
+    /// Waits until the caller is cancelled, then fails the way a cut-off download does: the
+    /// caller, not the installer, has to know that its deadline was the cause.
+    static let untilCancelled: Answer = { () async throws(InstallError) in
+        await suspendUntilCancelled()
+        throw .network("cancelled")
+    }
+
+    private struct State {
+        var installs = 0
+        var cancellations = 0
+    }
+
+    private let answer: Answer
+    private let state = Mutex(State())
+
+    init(answer: @escaping Answer = {}) {
+        self.answer = answer
+    }
+
+    var installs: Int { state.withLock { $0.installs } }
+
+    /// Installs whose caller had been cancelled by the time they ended.
+    var cancellations: Int { state.withLock { $0.cancellations } }
+
+    func install() async throws(InstallError) {
+        state.withLock { $0.installs += 1 }
+        defer { if Task.isCancelled { state.withLock { $0.cancellations += 1 } } }
+        try await answer()
+    }
+}
+
+/// Stands in for `ClaudeLocator.locate`: answers with `location`, which a test may change, and
+/// counts its calls and those that ran on the main thread.
+final class FakeLocator: Sendable {
+    private struct State {
+        var location: ClaudeLocation
+        var calls = 0
+        var callsOnMainThread = 0
+    }
+
+    private let state: Mutex<State>
+
+    init(_ location: ClaudeLocation) {
+        state = Mutex(State(location: location))
+    }
+
+    var location: ClaudeLocation {
+        get { state.withLock { $0.location } }
+        set { state.withLock { $0.location = newValue } }
+    }
+
+    var calls: Int { state.withLock { $0.calls } }
+    var callsOnMainThread: Int { state.withLock { $0.callsOnMainThread } }
+
+    func locate() -> ClaudeLocation {
+        let onMainThread = Thread.isMainThread
+        return state.withLock { state in
+            state.calls += 1
+            if onMainThread { state.callsOnMainThread += 1 }
+            return state.location
+        }
+    }
+}
+
+/// Holds whoever waits until it is opened.
+final class Gate: Sendable {
+    private struct State {
+        var isOpen = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let isOpen = state.withLock { state in
+                if !state.isOpen { state.waiting.append(continuation) }
+                return state.isOpen
+            }
+            if isOpen { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let waiting = state.withLock { state in
+            state.isOpen = true
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        for continuation in waiting { continuation.resume() }
+    }
+}
+
+/// A count that any task can raise.
+final class Counter: Sendable {
+    private let count = Mutex(0)
+
+    var value: Int { count.withLock { $0 } }
+
+    /// Counts one more and returns the new count.
+    @discardableResult
+    func increment() -> Int { count.withLock { $0 += 1; return $0 } }
+}
+
+/// Waits until `condition` holds, for at most 5 seconds, and tells whether it did.
+@MainActor
+func eventually(_ condition: () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition() {
+        guard ContinuousClock.now < deadline else { return false }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    return true
+}
