@@ -126,6 +126,23 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         }
     }
 
+    /// What the lookup found when a click (Log In…, Try Again…) asked for it. Unlike a quiet check
+    /// it replaces an install or login failure as well: the user tried again, and the old reason
+    /// no longer says what's wrong. A remembered rejected login still keeps "connected" away.
+    public mutating func apply(lookupAfterClick result: ClaudeCheckResult) {
+        guard !isWorking else { return }
+        switch result {
+        case .ready(let email):
+            lastEmail = email
+            state = loginRejected ? .notLoggedIn : .ready(email: email)
+        case .failed(let reason): state = .checkFailed(reason)
+        case .notInstalled: state = .notInstalled
+        case .notLoggedIn: state = .notLoggedIn
+        case .configuredPathMissing: state = .configuredPathMissing
+        case .configuredPathUntrusted: state = .configuredPathUntrusted
+        }
+    }
+
     public mutating func apply(rephrase outcome: RunOutcome) {
         // The line stays as it is while Rephrase installs or logs in, but the rejection counts:
         // stale credentials must not turn into "connected" once the login is over.

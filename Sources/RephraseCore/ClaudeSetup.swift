@@ -112,7 +112,8 @@ public final class ClaudeSetup {
                 // The line still says "Installing…", which no check result may replace.
                 status.installFailed("Claude Code still can't be found after setup")
             } else {
-                status.apply(check: await checkResult(at: location))
+                // A click asked for this, so it replaces a failure that a quiet check would keep.
+                status.apply(lookupAfterClick: await checkResult(at: location))
             }
             return false
         }

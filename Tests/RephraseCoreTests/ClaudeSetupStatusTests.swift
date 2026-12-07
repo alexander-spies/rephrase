@@ -109,6 +109,45 @@ import Testing
     #expect(status.state == .waitingForLogin)
 }
 
+@Test func aLookupAfterAClickReplacesAFailure() {
+    var status = ClaudeSetupStatus()
+    status.loginStarted()
+    status.loginEnded(.failed("r"))
+    status.apply(lookupAfterClick: .notInstalled)
+    #expect(status.state == .notInstalled)
+
+    status.installStarted()
+    status.installFailed("r")
+    status.apply(lookupAfterClick: .configuredPathMissing)
+    #expect(status.state == .configuredPathMissing)
+
+    status.installFailed("r")
+    status.apply(lookupAfterClick: .failed("x"))
+    #expect(status.state == .checkFailed("x"))
+
+    status.loginStarted()
+    status.loginEnded(.failed("r"))
+    status.apply(lookupAfterClick: .ready(email: "a@b.c"))
+    #expect(status.state == .ready(email: "a@b.c"))
+}
+
+@Test func aLookupAfterAClickKeepsTheRejectionAndWaitsForInstallOrLogin() {
+    var status = ClaudeSetupStatus()
+    status.apply(check: .ready(email: "a@b.c"))
+    status.apply(rephrase: .aborted(.notLoggedIn))
+    status.loginStarted()
+    status.loginEnded(.failed("r"))
+    status.apply(lookupAfterClick: .ready(email: "a@b.c"))
+    #expect(status.state == .notLoggedIn)
+
+    status.installStarted()
+    status.apply(lookupAfterClick: .notInstalled)
+    #expect(status.state == .installing)
+    status.loginStarted()
+    status.apply(lookupAfterClick: .notInstalled)
+    #expect(status.state == .waitingForLogin)
+}
+
 @Test func nothingInterruptsInstallOrLogin() {
     var installing = ClaudeSetupStatus()
     installing.installStarted()

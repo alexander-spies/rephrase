@@ -277,6 +277,23 @@ struct ClaudeSetupTests {
         #expect(h.runner.calls.map(\.arguments) == [statusArguments])
     }
 
+    @Test(arguments: [
+        (ClaudeLocation.notInstalled, ClaudeSetupState.notInstalled),
+        (.configuredPathMissing, .configuredPathMissing),
+    ])
+    func tryAgainAfterAFailedLoginWithClaudeGoneSaysSo(location: ClaudeLocation, expected: ClaudeSetupState) async {
+        let locator = FakeLocator(.found(claude))
+        let h = SetupHarness(
+            locator: locator, runner: answering(login: { _ in .finished(status: 1, stdout: "", stderr: "Login failed: r\n") }))
+        await h.setup.perform(.logIn)
+        #expect(h.state == .loginFailed("r"))
+        locator.location = location
+        await h.setup.perform(.logIn)
+        #expect(h.state == expected)
+        #expect(h.states == [.waitingForLogin, .loginFailed("r"), expected])
+        #expect(h.runner.calls.map(\.arguments) == [loginArguments])
+    }
+
     @Test func checksDoNotRunDuringLogin() async throws {
         let gate = Gate()
         let h = SetupHarness(runner: answering(login: { _ in
