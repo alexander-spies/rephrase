@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         } catch {
+            statusItem.markHotkeyUnavailable()
             notifier.notify(.hotkeyUnavailable)
         }
         if Self.lacksPermanentPasteboardAccess() {

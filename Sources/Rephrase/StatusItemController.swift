@@ -15,6 +15,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let copyResultItem = NSMenuItem(title: "Copy Last Result", action: #selector(copyLastResult), keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(title: "Allow Accessibility…", action: #selector(requestAccessibility), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+    private let hotkeyItem = NSMenuItem()
+    private let hotkey: HotkeySpec
 
     private var isBusy = false
     private var isWarning = false
@@ -25,12 +27,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     init(files: SupportFiles, hotkey: HotkeySpec, hud: FeedbackHUD) {
         self.files = files
+        self.hotkey = hotkey
         self.hud = hud
         super.init()
 
         messageItem.isEnabled = false
         messageItem.isHidden = true
-        let hotkeyItem = NSMenuItem(title: "Shortcut: \(hotkey.displayString)", action: nil, keyEquivalent: "")
+        hotkeyItem.title = hotkey.menuTitle(registered: true)
         hotkeyItem.isEnabled = false
         let quitItem = NSMenuItem(title: "Quit Rephrase", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApp
@@ -67,6 +70,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.flow = flow
         self.notifier = notifier
         flow.onBusyChange = { [weak self] busy in self?.setBusy(busy) }
+    }
+
+    /// The shortcut couldn't be registered.
+    func markHotkeyUnavailable() {
+        hotkeyItem.title = hotkey.menuTitle(registered: false)
     }
 
     /// Latest notice in the menu; `nil` hides the line.

@@ -42,6 +42,11 @@ import Foundation
     let r = RephraseConfig.load(from: try write("{nope"))
     #expect(r.config == .default && r.warning != nil)
 }
+@Test func menuLineSaysWhenTheShortcutIsUnavailable() throws {
+    let spec = try HotkeySpec.parse("ctrl+option+k")
+    #expect(spec.menuTitle(registered: true) == "Shortcut: ⌃⌥K")
+    #expect(spec.menuTitle(registered: false) == "Shortcut: ⌃⌥K (unavailable)")
+}
 @Test func defaultHotkeyDisplaysAsSymbols() {
     #expect(RephraseConfig.default.hotkey.displayString == "⌃⌥K")
 }

@@ -66,6 +66,11 @@ public struct HotkeySpec: Equatable, Sendable {
         return prefix + key
     }
 
+    /// The menu's shortcut line. A shortcut that couldn't be registered must not look active.
+    public func menuTitle(registered: Bool) -> String {
+        "Shortcut: \(displayString)" + (registered ? "" : " (unavailable)")
+    }
+
     public static func parse(_ text: String) throws(HotkeyParseError) -> HotkeySpec {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { throw .empty }
