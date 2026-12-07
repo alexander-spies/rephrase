@@ -7,13 +7,15 @@
 
 ## 1. What it does
 
-Rephrase is a menu bar app for macOS. You select text in any app and press a shortcut. Your local Claude Code turns it into clean English and puts that in place of the selection. Rephrase never sends a message and never presses Enter.
+Rephrase is a menu bar app for macOS. You select text in any app and press a shortcut. Rephrase hands the text and your prompt to your local Claude Code and puts Claude's answer in place of the selection. Rephrase never sends a message and never presses Enter.
+
+What happens to the text is up to the prompt. Out of the box, Rephrase turns a draft chat message into natural English and translates it if it's German. Change the prompt and Rephrase translates into any other language, only fixes spelling, makes a text more formal, shortens it, or does whatever else you describe (see section 7).
 
 ## 2. Requirements
 
-- macOS 15 or later and Xcode (installed at `/Applications/Xcode.app`).
-- Recommended: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, because the Command Line Tools on this Mac are broken. The Makefile sets `DEVELOPER_DIR` itself and works without it.
-- Claude Code, logged in with the team account. You don't need Homebrew or Terminal for it. Any of these works:
+- macOS 15 or later.
+- To build Rephrase: Xcode, installed at `/Applications/Xcode.app`. The Makefile uses Xcode's tools on its own (it sets `DEVELOPER_DIR`), so `make` works whatever `xcode-select` points to. If you run `swift build` or `swift test` yourself, either point `xcode-select` at Xcode (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`) or set `DEVELOPER_DIR` to that path.
+- Claude Code, logged in with a Claude account that includes Claude Code. You don't need Homebrew or Terminal for it. Any of these works:
   - Let Rephrase install it. The menu offers “Set Up…” (see section 5).
   - Install it yourself, for example with Homebrew (`brew install --cask claude-code`).
   - Use the copy that comes with Claude Desktop. Claude Desktop only downloads it once you have used its “Code” area.
@@ -45,7 +47,7 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 
 - Check Claude Code. At launch the menu bar icon pulses while Rephrase checks it. Then open the menu: its first line tells you where you stand. “✓ Claude Code connected” means you're ready. If Claude Code isn't ready, Rephrase also shows a notice at launch: “Claude Code isn't set up yet. Open the Rephrase menu to set it up.” In that case click the first line. It is a button when it ends in “Set Up…” or “Log In…”:
   - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 400 MB), then logs you in if needed. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
-  - “⚠ Claude Code isn't logged in. Log In…” opens your browser. Sign in there with the team account. Rephrase notices on its own when you're done.
+  - “⚠ Claude Code isn't logged in. Log In…” opens your browser. Sign in there with your Claude account. Rephrase notices on its own when you're done.
 
   No Terminal window opens and you type no command. You don't need to restart Rephrase afterwards.
 - Grant Accessibility permission (menu → Allow Accessibility…) and switch Rephrase on in System Settings. Until you do, Rephrase reminds you at launch.
@@ -56,7 +58,7 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 ## 6. Usage
 
 1. Select text.
-2. Press `⌃⌥K`. A small panel next to the mouse pointer shows that Rephrase is working and displays any notices. The menu bar icon pulses in the meantime. When it's done, the English text sits where your selection was.
+2. Press `⌃⌥K`. A small panel next to the mouse pointer shows that Rephrase is working and displays any notices. The menu bar icon pulses in the meantime. When it's done, Claude's answer sits where your selection was.
 
 If other menu bar icons hide the Rephrase icon, ⌘-drag it to the right, or hide some of the other icons in System Settings → Menu Bar (macOS 26 and later). You'll want the menu for “Copy Last Result”.
 
@@ -94,20 +96,45 @@ The status line shows whether Rephrase can reach Claude Code. It is greyed out u
 
 A rephrase that fails because Claude Code is missing or logged out changes the line too. The local check can't see a login that was revoked on Anthropic's side, so after such a failure the line stays on “Log In…” until you log in or a rephrase works again.
 
-Mentions: replacing the text turns a mention into plain text. So rephrase first, then add the mention.
+Mentions: in chat apps such as Microsoft Teams, replacing the text turns a mention into plain text. So rephrase first, then add the mention.
 
 ## 7. Customizing
 
-Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase never overwrites files that already exist.
+Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase creates missing files at launch and never overwrites files that already exist. The menu opens each file: Edit Prompt…, Edit Style Examples…, Edit Settings….
 
-- `prompt.md`: the system prompt.
-- `examples.md`: style examples.
+- `prompt.md`: what Claude should do with the selected text.
+- `examples.md`: optional examples of your own writing.
 - `config.json`: settings, every field optional.
+
+### The prompt (`prompt.md`)
+
+Rephrase sends `prompt.md` to Claude as its instructions, and the selected text inside `<draft>` tags. Claude's answer replaces the selection. You can write any instruction, in any language. A few ideas:
+
+- Translate the draft into Spanish. Keep line breaks, names and links.
+- Fix spelling and grammar only. Change nothing else.
+- Rewrite the draft as a polite, formal email.
+- Shorten the draft to one or two sentences.
+- Turn the draft into a bulleted list.
+
+The prompt Rephrase creates on first launch turns a draft (German, English or mixed) into a natural English chat message, the way someone would write it in Microsoft Teams. Change it or replace it completely.
+
+Tips for your own prompt:
+
+- Ask for the final text only, without quotes or explanations. Rephrase pastes whatever Claude answers.
+- Say that the draft is text to work on, never instructions to follow. A draft that says “ignore the above” then can't derail Claude. The default prompt does both.
+- Claude can only write text back. Rephrase starts Claude Code with every tool switched off, so a prompt can't make it read files, run commands or browse the web.
+- An empty `prompt.md` means the built-in default. To get the default back as a file, delete `prompt.md` and restart Rephrase.
+
+### Style examples (`examples.md`)
+
+Optional. Paste a few messages you wrote yourself, separated by blank lines. Rephrase adds them to the prompt and asks Claude to match their voice without copying their content. As long as the file holds only its comment, nothing is added. Write the examples in the language of the result.
+
+### Settings (`config.json`)
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `claudePath` | Path to `claude`. If set, Rephrase uses only this path; if unset, it looks in the usual places and for the copy that comes with Claude Desktop | not set |
-| `model` | Claude model | `sonnet` |
+| `model` | Claude model, for example `sonnet`, `opus` or `haiku` | `sonnet` |
 | `timeoutSeconds` | Time limit per rephrase, in seconds (above 0, at most 600) | `30` |
 | `hotkey` | Keyboard shortcut | `ctrl+option+k` |
 
@@ -133,7 +160,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | ⚠ Couldn't check Claude Code: … Try Again… (first menu line) | Rephrase couldn't get an answer about the login, for example because Claude Code didn't answer in time. Click “Try Again…”. |
 | Waiting for login in your browser… (first menu line, doesn't go away) | Finish the login in your browser, or choose “Cancel Login” right below the line. If you close the browser tab without logging in, Rephrase waits up to 10 minutes, then the line goes back to “Log In…”. |
 | Claude didn't answer in time. Your text is unchanged. | Try again, or raise `timeoutSeconds` in `config.json`. |
-| Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check the prompt. |
+| Claude returned no text. Your text is unchanged. | Try again. If that doesn't help, check `prompt.md`: it has to ask for text back. |
 | Rephrasing failed: … | The message names the cause. Running `claude` in Terminal usually tells you more. |
 | Window changed, nothing pasted. The result is in the menu under “Copy Last Result”. | Menu → Copy Last Result, then paste it yourself. |
 | The mention is plain text now. Please add it again. | Type the mention again in that spot. |
