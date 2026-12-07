@@ -17,6 +17,13 @@ struct SystemPasteboard: PasteboardAccess {
         return false
     }
 
+    var accessAlwaysAllowed: Bool {
+        if #available(macOS 15.4, *) {
+            return NSPasteboard.general.accessBehavior == .alwaysAllow
+        }
+        return true
+    }
+
     /// Reads only the types, which does not ask for clipboard access.
     var hasContent: Bool { !(NSPasteboard.general.types ?? []).isEmpty }
 

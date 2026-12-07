@@ -21,3 +21,7 @@ import Testing
     #expect(Notice.claudeUntrusted("/opt/homebrew/bin/claude").message
         == "/opt/homebrew/bin/claude isn't Claude Code signed by Anthropic, so Rephrase won't run it.")
 }
+@Test func unreadableClipboardNoticeSaysWhatToDo() {
+    #expect(Notice.clipboardUnreadable.message
+        == "Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again.")
+}

@@ -18,6 +18,7 @@ public enum Notice: Equatable, Sendable {
     case supportFolderUnavailable
     case loginItemFailed(String)
     case pasteboardAccessNeeded
+    case clipboardUnreadable
 
     public var message: String {
         switch self {
@@ -51,6 +52,8 @@ public enum Notice: Equatable, Sendable {
             "Couldn't create the support folder. Rephrase is using the built-in prompt and default settings."
         case .loginItemFailed(let detail):
             "Couldn't change “Launch at Login”: \(detail)"
+        case .clipboardUnreadable:
+            "Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again."
         case .pasteboardAccessNeeded:
             "Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase."
         }

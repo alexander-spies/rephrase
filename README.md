@@ -91,6 +91,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | --- | --- |
 | Rephrase needs Accessibility permission. Menu → Allow Accessibility… | Choose the menu item and switch Rephrase on under System Settings → Privacy & Security → Accessibility. Ad hoc signed builds need this again after every build. |
 | Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase. | Do just that. If Rephrase isn't listed there, restart it and answer the macOS prompt. After that it shows up in the list. |
+| Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again. | The clipboard holds data its app can no longer deliver, for example because that app quit. Copy anything, then rephrase again. |
 | No text selected. | Select some text, then press the shortcut. |
 | Claude Code not found. Set its path as claudePath in config.json. | Run `which claude` in Terminal, put the path into `config.json` as `claudePath` and restart Rephrase. |
 | … isn't Claude Code signed by Anthropic, so Rephrase won't run it. | Install Claude Code from Anthropic, e.g. `brew install --cask claude-code`, and point `claudePath` at it or remove `claudePath`. If you didn't change anything, something replaced that file: find out what before you continue. |

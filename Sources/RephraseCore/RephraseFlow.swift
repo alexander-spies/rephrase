@@ -12,6 +12,8 @@ public protocol PasteboardAccess {
     var changeCount: Int { get }
     /// The user set clipboard access for Rephrase to "always deny" (macOS 15.4+): every read fails.
     var accessDenied: Bool { get }
+    /// Clipboard access is "Always Allow" (or the system has no such setting): reads can't be refused.
+    var accessAlwaysAllowed: Bool { get }
     /// The pasteboard reports at least one type. Reading the types needs no clipboard access.
     var hasContent: Bool { get }
     func snapshot() -> PasteboardSnapshot
@@ -119,7 +121,8 @@ public final class RephraseFlow {
 
         await keyboard.waitForModifierRelease()
         let saved = pasteboard.snapshot()
-        if isLossy(saved) { return abort(.pasteboardAccessNeeded) }
+        // Data that can't be read even with full access, e.g. promised by an app that is gone.
+        if isLossy(saved) { return abort(pasteboard.accessAlwaysAllowed ? .clipboardUnreadable : .pasteboardAccessNeeded) }
         let before = pasteboard.changeCount
         keyboard.sendCopy()
 

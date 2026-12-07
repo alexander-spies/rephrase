@@ -20,6 +20,7 @@ final class FakePasteboard: PasteboardAccess {
     private let copyLagPolls: Int
     private let stringLagPolls: Int
     let accessDenied: Bool
+    let accessAlwaysAllowed: Bool
     private var unreadable: Bool
     private var realCount = 0
     private var lagReads = 0
@@ -35,13 +36,14 @@ final class FakePasteboard: PasteboardAccess {
     /// - lossySnapshot: reading the initial content is refused, so `snapshot()` keeps the items but none of their data.
     init(
         log: EventLog, initial: PasteboardSnapshot, copyLagPolls: Int = 0, stringLagPolls: Int = 0,
-        accessDenied: Bool = false, lossySnapshot: Bool = false
+        accessDenied: Bool = false, accessAlwaysAllowed: Bool = false, lossySnapshot: Bool = false
     ) {
         self.log = log
         self.current = initial
         self.copyLagPolls = copyLagPolls
         self.stringLagPolls = stringLagPolls
         self.accessDenied = accessDenied
+        self.accessAlwaysAllowed = accessAlwaysAllowed
         self.unreadable = lossySnapshot
     }
 
@@ -247,6 +249,7 @@ final class Harness {
         stringLagPolls: Int = 0,
         pasteLag: Duration = .zero,
         accessDenied: Bool = false,
+        accessAlwaysAllowed: Bool = false,
         lossySnapshot: Bool = false,
         targets: [TargetSnapshot] = [TargetSnapshot(processID: 1, window: nil, focusedElement: nil)],
         trusted: Bool = true,
@@ -256,7 +259,7 @@ final class Harness {
         let pasteboard = FakePasteboard(
             log: log, initial: clipboard.map(PasteboardSnapshot.text) ?? PasteboardSnapshot(items: []),
             copyLagPolls: copyLagPolls, stringLagPolls: stringLagPolls,
-            accessDenied: accessDenied, lossySnapshot: lossySnapshot)
+            accessDenied: accessDenied, accessAlwaysAllowed: accessAlwaysAllowed, lossySnapshot: lossySnapshot)
         self.pasteboard = pasteboard
         let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML, pasteLag: pasteLag)
         self.keyboard = keyboard

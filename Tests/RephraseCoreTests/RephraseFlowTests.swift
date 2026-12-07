@@ -211,6 +211,15 @@ struct RephraseFlowTests {
         #expect(h.pasteboard.current == .text("OLD") && h.pasteboard.pasted.isEmpty)
     }
 
+    @Test func unreadableContentWithFullAccessGetsItsOwnNotice() async {
+        let h = Harness(
+            clipboard: "OLD", selection: "x", accessAlwaysAllowed: true, lossySnapshot: true,
+            rewrite: { _ in Issue.record("must not rewrite"); return "" })
+        #expect(await h.flow.run() == .aborted(.clipboardUnreadable))
+        #expect(!h.entries.contains("copy") && !h.entries.contains("restore"))
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
     @Test func emptyClipboardIsNotLossyAndIsRestoredEmpty() async {
         let h = Harness(clipboard: nil, selection: "x", rewrite: { _ in "y" })
         #expect(await h.flow.run() == .replaced)
