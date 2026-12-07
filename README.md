@@ -44,7 +44,7 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 ## 5. First launch
 
 - Check Claude Code. At launch the menu bar icon pulses while Rephrase checks it. Then open the menu: its first line tells you where you stand. “✓ Claude Code connected” means you're ready. If Claude Code isn't ready, Rephrase also shows a notice at launch: “Claude Code isn't set up yet. Open the Rephrase menu to set it up.” In that case click the first line. It is a button when it ends in “Set Up…” or “Log In…”:
-  - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 280 MB), then logs you in if needed. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
+  - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 400 MB), then logs you in if needed. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
   - “⚠ Claude Code isn't logged in. Log In…” opens your browser. Sign in there with the team account. Rephrase notices on its own when you're done.
 
   No Terminal window opens and you type no command. You don't need to restart Rephrase afterwards.

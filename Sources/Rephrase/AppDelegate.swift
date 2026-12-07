@@ -99,8 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setup?.stop()
     }
 
-    /// The first check of Claude Code. It runs off the main thread (the app stays responsive),
-    /// and its notice comes after the startup notices above, so it is the one the menu keeps.
+    /// The first check of Claude Code. It doesn't block the main thread (the lookup and the
+    /// process run off it, so the app stays responsive), and its notice comes after the startup
+    /// notices above, so it is the one the menu keeps.
     private func launchCheck(_ setup: ClaudeSetup, notifier: UserNotifier) {
         Task {
             await setup.check()

@@ -21,7 +21,8 @@ public struct SetupTiming: Sendable {
 /// It feeds each event to `ClaudeSetupStatus`, which decides what the line says.
 ///
 /// Calls may overlap (menu clicks, the menu opening again): only one install or login runs at a
-/// time, no check runs beside them, and only one check runs at a time.
+/// time, no check starts beside them, and only one check's result counts. A check that an install
+/// or login made obsolete may still be waiting for its answer while the next one runs.
 @MainActor
 public final class ClaudeSetup {
     public private(set) var status = ClaudeSetupStatus() {
@@ -59,7 +60,7 @@ public final class ClaudeSetup {
     }
 
     /// Looks for `claude` and asks it about the login. Spends no tokens: `auth status` is local.
-    /// Does nothing while an install or login runs, or while another check does.
+    /// Does nothing while an install or login runs, while another check does, or after `stop()`.
     public func check() async {
         guard !isStopped, !isSettingUp, runningCheck == nil else { return }
         checksStarted += 1
