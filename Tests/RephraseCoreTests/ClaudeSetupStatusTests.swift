@@ -32,6 +32,21 @@ import Testing
     #expect(status.state == .notLoggedIn)
 }
 
+@Test func aClickedCheckShowsCheckingUntilItsResult() {
+    var status = ClaudeSetupStatus()
+    status.apply(check: .failed("x"))
+    status.checkStarted()
+    #expect(status.state == .checking)
+    #expect(status.pulses)
+    status.apply(check: .failed("y"))
+    #expect(status.state == .checkFailed("y"))
+
+    var installing = ClaudeSetupStatus()
+    installing.installStarted()
+    installing.checkStarted()
+    #expect(installing.state == .installing)
+}
+
 @Test func rephraseRejectingTheLoginBeatsTheLocalCheck() {
     var status = ClaudeSetupStatus()
     status.apply(check: .ready(email: "a@b.c"))

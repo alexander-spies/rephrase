@@ -72,6 +72,10 @@ public final class ClaudeSetup {
     public func perform(_ action: SetupAction) async {
         switch action {
         case .check:
+            guard !isSettingUp else { return }
+            // A click wants to see that something happens. Should a quiet check already be under
+            // way, `check()` returns at once, and that check's answer replaces "Checking…".
+            status.checkStarted()
             await check()
         case .install, .logIn:
             guard !isSettingUp else { return }

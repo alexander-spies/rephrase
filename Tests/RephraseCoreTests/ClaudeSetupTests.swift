@@ -133,6 +133,64 @@ struct ClaudeSetupTests {
         #expect(h.state == .ready(email: "alex@example.com"))
     }
 
+    @Test func tryAgainShowsCheckingUntilTheAnswerIsIn() async throws {
+        let gate = Gate()
+        let statusCalls = Counter()
+        let h = SetupHarness(runner: answering(status: { _ in
+            guard statusCalls.increment() > 1 else { return .timedOut }
+            await gate.wait()
+            return connected
+        }))
+        await h.setup.check()
+        let failed = ClaudeSetupState.checkFailed("claude auth status didn't answer in time")
+        #expect(h.state == failed)
+        let click = Task { await h.setup.perform(.check) }
+        try #require(await eventually { h.runner.calls.count == 2 })
+        #expect(h.state == .checking)
+        #expect(h.setup.status.pulses)
+        gate.open()
+        await click.value
+        #expect(h.states == [failed, .checking, .ready(email: "alex@example.com")])
+    }
+
+    @Test func aQuietCheckKeepsTheLineUntilTheAnswerIsIn() async throws {
+        let gate = Gate()
+        let statusCalls = Counter()
+        let h = SetupHarness(runner: answering(status: { _ in
+            guard statusCalls.increment() > 1 else { return .timedOut }
+            await gate.wait()
+            return connected
+        }))
+        await h.setup.check()
+        let quiet = Task { await h.setup.check() }
+        try #require(await eventually { h.runner.calls.count == 2 })
+        let failed = ClaudeSetupState.checkFailed("claude auth status didn't answer in time")
+        #expect(h.state == failed)
+        gate.open()
+        await quiet.value
+        #expect(h.states == [failed, .ready(email: "alex@example.com")])
+    }
+
+    @Test func tryAgainDuringAQuietCheckShowsItsAnswer() async throws {
+        let gate = Gate()
+        let statusCalls = Counter()
+        let h = SetupHarness(runner: answering(status: { _ in
+            guard statusCalls.increment() > 1 else { return .timedOut }
+            await gate.wait()
+            return .timedOut
+        }))
+        await h.setup.check()
+        let quiet = Task { await h.setup.check() }
+        try #require(await eventually { h.runner.calls.count == 2 })
+        // Returns at once: the quiet check already asks, and its answer now counts as the click's.
+        await h.setup.perform(.check)
+        #expect(h.state == .checking)
+        gate.open()
+        await quiet.value
+        #expect(h.state == .checkFailed("claude auth status didn't answer in time"))
+        #expect(h.runner.calls.count == 2)
+    }
+
     @Test func aCheckFromBeforeALoginDoesNotOverrideIt() async throws {
         let gate = Gate()
         let statusCalls = Counter()

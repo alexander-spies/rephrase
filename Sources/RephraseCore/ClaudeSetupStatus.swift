@@ -103,6 +103,13 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         }
     }
 
+    /// A check that a click asked for: unlike a quiet one, it shows "Checking…" (and the icon
+    /// pulses) until its result is in.
+    public mutating func checkStarted() {
+        guard !isWorking else { return }
+        state = .checking
+    }
+
     public mutating func apply(check result: ClaudeCheckResult) {
         guard !isWorking else { return }
         switch result {
