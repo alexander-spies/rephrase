@@ -30,7 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model: config.model,
             timeout: .seconds(config.timeoutSeconds),
             workingDirectory: files.directory,
-            systemPrompt: { PromptBuilder.systemPrompt(basePrompt: files.readPrompts().first?.text ?? "", examples: files.readExamples()) }
+            examples: { files.readExamples() }
+        )
+        let picker = PromptPicker(
+            load: { files.readPrompts() },
+            present: { _, preselected in preselected },
+            defaults: .standard
         )
         let flow = RephraseFlow(
             keyboard: SystemKeyboard(),
@@ -38,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             inspector: AXTargetInspector(),
             rewriter: rewriter,
             notifier: notifier,
+            choosePrompt: { await picker.choose() },
             isTrusted: { AXIsProcessTrusted() },
             sleep: { try? await Task.sleep(for: $0) },
             timing: .standard

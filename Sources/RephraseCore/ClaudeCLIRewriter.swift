@@ -12,7 +12,8 @@ public enum RewriteError: Error, Equatable, Sendable {
 }
 
 public protocol RewriteService: Sendable {
-    func rewrite(draft: String) async throws(RewriteError) -> String
+    /// `instructions` is the picked prompt's text.
+    func rewrite(draft: String, instructions: String) async throws(RewriteError) -> String
 }
 
 public struct ClaudeCLIRewriter: RewriteService {
@@ -21,7 +22,7 @@ public struct ClaudeCLIRewriter: RewriteService {
     private let timeout: Duration
     private let workingDirectory: URL
     private let baseEnvironment: [String: String]
-    private let systemPrompt: @Sendable () -> String
+    private let examples: @Sendable () -> String
 
     /// `locate` runs on every `rewrite`, so installing or removing claude applies without a restart.
     /// A `found` file is launched as is: the locator already resolved and checked it.
@@ -31,14 +32,14 @@ public struct ClaudeCLIRewriter: RewriteService {
         timeout: Duration,
         workingDirectory: URL,
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
-        systemPrompt: @escaping @Sendable () -> String
+        examples: @escaping @Sendable () -> String
     ) {
         self.locate = locate
         self.model = model
         self.timeout = timeout
         self.workingDirectory = workingDirectory
         self.baseEnvironment = baseEnvironment
-        self.systemPrompt = systemPrompt
+        self.examples = examples
     }
 
     static func arguments(model: String, systemPrompt: String) -> [String] {
@@ -58,7 +59,7 @@ public struct ClaudeCLIRewriter: RewriteService {
     /// Off the caller's actor whatever the language mode: `locate` checks the signature of a
     /// large binary, which takes up to a second, and the app calls this from the main actor.
     @concurrent
-    public func rewrite(draft: String) async throws(RewriteError) -> String {
+    public func rewrite(draft: String, instructions: String) async throws(RewriteError) -> String {
         // Launch the file the locator checked, not its path again: a symlink could be re-pointed in between.
         let executable: URL
         switch locate() {
@@ -70,8 +71,9 @@ public struct ClaudeCLIRewriter: RewriteService {
 
         let process = Process()
         process.executableURL = executable
-        // Re-read on every call so edits to the support files apply without a restart.
-        process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt())
+        // Re-read on every call so edits to the examples apply without a restart.
+        let systemPrompt = PromptBuilder.systemPrompt(basePrompt: instructions, examples: examples())
+        process.arguments = Self.arguments(model: model, systemPrompt: systemPrompt)
         // The support folder is missing if it couldn't be created; a missing directory fails the launch.
         process.currentDirectoryURL = FileManager.default.fileExists(atPath: workingDirectory.path)
             ? workingDirectory : FileManager.default.temporaryDirectory

@@ -8,13 +8,13 @@ private let argsFile = scratch.appending(path: "args.txt")
 private let stdinFile = scratch.appending(path: "stdin.txt")
 
 private func rewriter(
-    _ exe: URL, system: String = "SYS", timeout: Duration = .seconds(10), workingDirectory: URL = tempDir(),
+    _ exe: URL, examples: String = "", timeout: Duration = .seconds(10), workingDirectory: URL = tempDir(),
     locate: (@Sendable () -> ClaudeLocation)? = nil
 ) -> ClaudeCLIRewriter {
     ClaudeCLIRewriter(
         locate: locate ?? { .found(exe) }, model: "sonnet", timeout: timeout, workingDirectory: workingDirectory,
         baseEnvironment: ["FAKE_ARGS": argsFile.path, "FAKE_STDIN": stdinFile.path, "HOME": NSHomeDirectory()],
-        systemPrompt: { system })
+        examples: { examples })
 }
 
 private func lines(_ url: URL) throws -> [String] {
@@ -26,36 +26,42 @@ private func lines(_ url: URL) throws -> [String] {
 @Suite(.serialized) struct ClaudeCLIRewriterTests {
     @Test func passesExactArgumentsAndDraftViaStdin() async throws {
         let exe = fakeExecutable(#"printf '%s\n' "$@" > "$FAKE_ARGS"; cat > "$FAKE_STDIN"; echo "Hello world""#)
-        let out = try await rewriter(exe, system: "SYS").rewrite(draft: "hallo")
+        let out = try await rewriter(exe).rewrite(draft: "hallo", instructions: "SYS")
         #expect(out == "Hello world")
         #expect(try lines(argsFile) == ["-p", "--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence", "--model", "sonnet", "--system-prompt", "SYS"])
         #expect(try String(contentsOf: stdinFile, encoding: .utf8) == "<draft>\nhallo\n</draft>")
     }
 
+    @Test func appendsStyleExamplesToTheInstructions() async throws {
+        let exe = fakeExecutable(#"printf '%s\n' "$@" > "$FAKE_ARGS"; cat >/dev/null; echo ok"#)
+        _ = try await rewriter(exe, examples: "Hey there").rewrite(draft: "x", instructions: "SYS")
+        #expect(try lines(argsFile).dropFirst(9).joined(separator: "\n") == PromptBuilder.systemPrompt(basePrompt: "SYS", examples: "Hey there"))
+    }
+
     @Test func ignoresStderrNoise() async throws {
         let exe = fakeExecutable(#"cat >/dev/null; echo "Warning: no stdin data received in 3s" >&2; echo "Hi team""#)
-        #expect(try await rewriter(exe).rewrite(draft: "x") == "Hi team")
+        #expect(try await rewriter(exe).rewrite(draft: "x", instructions: "SYS") == "Hi team")
     }
 
     @Test func mapsLoginHintToNotLoggedIn() async {
         let exe = fakeExecutable(#"cat >/dev/null; echo "Invalid API key · Please run /login"; exit 1"#)
-        await #expect(throws: RewriteError.notLoggedIn) { try await rewriter(exe).rewrite(draft: "x") }
+        await #expect(throws: RewriteError.notLoggedIn) { try await rewriter(exe).rewrite(draft: "x", instructions: "SYS") }
     }
 
     @Test func mapsOtherFailures() async {
         let exe = fakeExecutable(#"cat >/dev/null; echo "boom" >&2; exit 2"#)
-        await #expect(throws: RewriteError.failed(exitCode: 2, message: "boom")) { try await rewriter(exe).rewrite(draft: "x") }
+        await #expect(throws: RewriteError.failed(exitCode: 2, message: "boom")) { try await rewriter(exe).rewrite(draft: "x", instructions: "SYS") }
     }
 
     @Test func timesOutAndKillsProcess() async {
         let exe = fakeExecutable("sleep 10")
         let clock = ContinuousClock(), start = clock.now
-        await #expect(throws: RewriteError.timedOut) { try await rewriter(exe, timeout: .milliseconds(300)).rewrite(draft: "x") }
+        await #expect(throws: RewriteError.timedOut) { try await rewriter(exe, timeout: .milliseconds(300)).rewrite(draft: "x", instructions: "SYS") }
         #expect(clock.now - start < .seconds(3))
     }
 
     @Test func emptyOutputIsAnError() async {
-        await #expect(throws: RewriteError.emptyResponse) { try await rewriter(fakeExecutable("cat >/dev/null; echo '   '")).rewrite(draft: "x") }
+        await #expect(throws: RewriteError.emptyResponse) { try await rewriter(fakeExecutable("cat >/dev/null; echo '   '")).rewrite(draft: "x", instructions: "SYS") }
     }
 
     @Test func locatorOutcomesBecomeRewriteErrors() async {
@@ -66,7 +72,7 @@ private func lines(_ url: URL) throws -> [String] {
             (.configuredPathUntrusted(path: "/x/claude"), .untrustedExecutable(path: "/x/claude")),
         ]
         for (location, expected) in cases {
-            await #expect(throws: expected) { try await rewriter(exe, locate: { location }).rewrite(draft: "x") }
+            await #expect(throws: expected) { try await rewriter(exe, locate: { location }).rewrite(draft: "x", instructions: "SYS") }
         }
     }
 
@@ -77,8 +83,8 @@ private func lines(_ url: URL) throws -> [String] {
             lookups.withLock { $0 += 1 }
             return .found(exe)
         })
-        _ = try await subject.rewrite(draft: "one")
-        _ = try await subject.rewrite(draft: "two")
+        _ = try await subject.rewrite(draft: "one", instructions: "SYS")
+        _ = try await subject.rewrite(draft: "two", instructions: "SYS")
         #expect(lookups.withLock { $0 } == 2)
     }
 
@@ -87,7 +93,7 @@ private func lines(_ url: URL) throws -> [String] {
     @MainActor @Test func looksUpClaudeOffTheMainThread() async {
         let locator = FakeLocator(.notInstalled)
         let subject = rewriter(fakeExecutable("echo hi"), locate: { locator.locate() })
-        await #expect(throws: RewriteError.claudeNotFound) { try await subject.rewrite(draft: "x") }
+        await #expect(throws: RewriteError.claudeNotFound) { try await subject.rewrite(draft: "x", instructions: "SYS") }
         #expect(locator.calls == 1)
         #expect(locator.callsOnMainThread == 0)
     }
@@ -104,20 +110,20 @@ private func lines(_ url: URL) throws -> [String] {
                 try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: swapped)
                 return true
             })
-        }).rewrite(draft: "x")
+        }).rewrite(draft: "x", instructions: "SYS")
         #expect(out == "verified")
     }
 
     @Test func missingWorkingDirectoryStillRuns() async throws {
         let exe = fakeExecutable("cat >/dev/null; echo Hi")
         let missing = tempDir().appending(path: "gone", directoryHint: .isDirectory)
-        #expect(try await rewriter(exe, workingDirectory: missing).rewrite(draft: "x") == "Hi")
+        #expect(try await rewriter(exe, workingDirectory: missing).rewrite(draft: "x", instructions: "SYS") == "Hi")
     }
 
     @Test func launchFailureCarriesTheReason() async throws {
         let exe = fakeExecutable("echo hi")
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: exe.path)
-        let error = await #expect(throws: RewriteError.self) { try await rewriter(exe).rewrite(draft: "x") }
+        let error = await #expect(throws: RewriteError.self) { try await rewriter(exe).rewrite(draft: "x", instructions: "SYS") }
         guard case .launchFailed(let message) = error else {
             Issue.record("expected launchFailed, got \(String(describing: error))")
             return
@@ -127,23 +133,23 @@ private func lines(_ url: URL) throws -> [String] {
 
     @Test func handlesLargeOutputWithoutDeadlock() async throws {
         let exe = fakeExecutable(#"cat >/dev/null; head -c 300000 /dev/zero | tr '\0' 'a'; head -c 300000 /dev/zero | tr '\0' 'b' >&2"#)
-        #expect(try await rewriter(exe).rewrite(draft: "x").count == 300_000)
+        #expect(try await rewriter(exe).rewrite(draft: "x", instructions: "SYS").count == 300_000)
     }
 
     @Test func childExitingWithoutReadingStdinDoesNotKillUs() async {
         let exe = fakeExecutable(#"echo boom >&2; exit 2"#)
         let draft = String(repeating: "a", count: 100_000)
-        await #expect(throws: RewriteError.failed(exitCode: 2, message: "boom")) { try await rewriter(exe).rewrite(draft: draft) }
+        await #expect(throws: RewriteError.failed(exitCode: 2, message: "boom")) { try await rewriter(exe).rewrite(draft: draft, instructions: "SYS") }
     }
 
     @Test func timeoutDoesNotLeakFileDescriptors() async throws {
         func openFDs() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
         let exe = fakeExecutable("sleep 1")
-        _ = try? await rewriter(exe, timeout: .milliseconds(50)).rewrite(draft: "warmup")
+        _ = try? await rewriter(exe, timeout: .milliseconds(50)).rewrite(draft: "warmup", instructions: "SYS")
         try await Task.sleep(for: .seconds(3))
         let before = openFDs()
         for _ in 0..<5 {
-            await #expect(throws: RewriteError.timedOut) { try await rewriter(exe, timeout: .milliseconds(100)).rewrite(draft: "x") }
+            await #expect(throws: RewriteError.timedOut) { try await rewriter(exe, timeout: .milliseconds(100)).rewrite(draft: "x", instructions: "SYS") }
         }
         try await Task.sleep(for: .seconds(4))
         #expect(openFDs() <= before)

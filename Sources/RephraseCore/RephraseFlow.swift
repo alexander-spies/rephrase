@@ -68,12 +68,18 @@ public enum RunOutcome: Equatable, Sendable {
     case ignoredBusy
     case aborted(Notice)
     case resultHeld
+    /// The user closed the prompt menu without a pick.
+    case cancelled
 }
 
-/// Hotkey flow: copy selection, rewrite with Claude, paste, restore the user's clipboard.
+/// Hotkey flow: copy selection, pick a prompt, rewrite with Claude, paste, restore the user's clipboard.
 /// Texts live in memory only and are never logged.
 @MainActor
 public final class RephraseFlow {
+    /// From the hotkey press to the end of the run; a second run is ignored meanwhile.
+    public private(set) var isRunning = false
+    /// Rephrase works, from the prompt pick to the end of the run. Drives the HUD and the icon's
+    /// pulse, so neither shows while the prompt menu is open.
     public private(set) var isBusy = false {
         didSet { if isBusy != oldValue { onBusyChange?(isBusy) } }
     }
@@ -86,6 +92,7 @@ public final class RephraseFlow {
     private let inspector: any TargetInspecting
     private let rewriter: any RewriteService
     private let notifier: any Notifying
+    private let choosePrompt: @MainActor () async -> SavedPrompt?
     private let isTrusted: @MainActor () -> Bool
     private let sleep: @Sendable (Duration) async -> Void
     private let timing: FlowTiming
@@ -96,6 +103,7 @@ public final class RephraseFlow {
         inspector: any TargetInspecting,
         rewriter: any RewriteService,
         notifier: any Notifying,
+        choosePrompt: @escaping @MainActor () async -> SavedPrompt?,
         isTrusted: @escaping @MainActor () -> Bool,
         sleep: @escaping @Sendable (Duration) async -> Void,
         timing: FlowTiming
@@ -105,18 +113,22 @@ public final class RephraseFlow {
         self.inspector = inspector
         self.rewriter = rewriter
         self.notifier = notifier
+        self.choosePrompt = choosePrompt
         self.isTrusted = isTrusted
         self.sleep = sleep
         self.timing = timing
     }
 
     public func run() async -> RunOutcome {
-        if isBusy { return .ignoredBusy }
+        if isRunning { return .ignoredBusy }
         guard isTrusted() else { return abort(.accessibilityMissing) }
         guard !pasteboard.accessDenied else { return abort(.pasteboardAccessNeeded) }
 
-        isBusy = true
-        defer { isBusy = false }
+        isRunning = true
+        defer {
+            isBusy = false
+            isRunning = false
+        }
         let start = inspector.currentTarget()
 
         await keyboard.waitForModifierRelease()
@@ -161,12 +173,16 @@ public final class RephraseFlow {
             return abort(.nothingSelected)
         }
 
+        // The clipboard is back already, so a cancelled menu leaves nothing behind.
+        guard let prompt = await choosePrompt() else { return .cancelled }
+        isBusy = true
+
         // A new pair: the previous result must not pass as this draft's rewrite.
         lastOriginal = draft
         lastResult = nil
         let result: String
         do throws(RewriteError) {
-            result = try await rewriter.rewrite(draft: draft)
+            result = try await rewriter.rewrite(draft: draft, instructions: prompt.text)
         } catch {
             return abort(Self.notice(for: error))
         }

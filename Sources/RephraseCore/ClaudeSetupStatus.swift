@@ -170,7 +170,7 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         case .replaced, .resultHeld:
             loginRejected = false
             if state == .notLoggedIn { state = .ready(email: lastEmail) }
-        case .ignoredBusy, .aborted:
+        case .ignoredBusy, .cancelled, .aborted:
             break
         }
     }

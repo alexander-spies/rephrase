@@ -185,8 +185,10 @@ final class FakeInspector: TargetInspecting {
 }
 
 struct FakeRewriter: RewriteService {
-    let body: @Sendable (String) async throws(RewriteError) -> String
-    func rewrite(draft: String) async throws(RewriteError) -> String { try await body(draft) }
+    let body: @Sendable (_ draft: String, _ instructions: String) async throws(RewriteError) -> String
+    func rewrite(draft: String, instructions: String) async throws(RewriteError) -> String {
+        try await body(draft, instructions)
+    }
 }
 
 @MainActor
@@ -212,6 +214,12 @@ final class AsyncGate {
     }
 }
 
+/// A switch a test flips between runs; a captured `var` would be mutated after a sendable capture.
+@MainActor
+final class Flag {
+    var isOn = false
+}
+
 @MainActor
 final class HookHolder {
     var hook: (@MainActor () -> Void)?
@@ -225,6 +233,7 @@ final class Harness {
     let flow: RephraseFlow
     private let keyboard: FakeKeyboard
     private let hookHolder = HookHolder()
+    private let instructionLog = EventLog()
 
     /// What the next ⌘C copies.
     var selection: String? {
@@ -240,6 +249,9 @@ final class Harness {
 
     var entries: [String] { log.entries }
 
+    /// The instructions each rewrite got, in order.
+    var instructions: [String] { instructionLog.entries }
+
     /// `clipboard: nil` starts with an empty pasteboard.
     init(
         clipboard: String?,
@@ -253,6 +265,7 @@ final class Harness {
         lossySnapshot: Bool = false,
         targets: [TargetSnapshot] = [TargetSnapshot(processID: 1, window: nil, focusedElement: nil)],
         trusted: Bool = true,
+        choose: @escaping @MainActor () async -> SavedPrompt? = { SavedPrompt(title: "T", text: "PROMPT") },
         rewrite: @escaping @Sendable (String) async throws(RewriteError) -> String
     ) {
         let log = self.log
@@ -264,9 +277,11 @@ final class Harness {
         let keyboard = FakeKeyboard(log: log, pasteboard: pasteboard, selection: selection, selectionHTML: selectionHTML, pasteLag: pasteLag)
         self.keyboard = keyboard
         let holder = hookHolder
-        let rewriter = FakeRewriter { draft throws(RewriteError) in
+        let instructionLog = self.instructionLog
+        let rewriter = FakeRewriter { draft, instructions throws(RewriteError) in
             await MainActor.run {
                 log.append("rewrite")
+                instructionLog.append(instructions)
                 holder.hook?()
             }
             return try await rewrite(draft)
@@ -277,6 +292,10 @@ final class Harness {
             inspector: FakeInspector(targets: targets),
             rewriter: rewriter,
             notifier: notifier,
+            choosePrompt: {
+                log.append("choose")
+                return await choose()
+            },
             isTrusted: { trusted },
             sleep: { duration in
                 await MainActor.run {

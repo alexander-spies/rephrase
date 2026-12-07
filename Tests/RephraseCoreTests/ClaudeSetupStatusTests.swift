@@ -72,11 +72,13 @@ import Testing
     var status = ClaudeSetupStatus()
     status.apply(check: .ready(email: nil))
     status.apply(rephrase: .ignoredBusy)
+    status.apply(rephrase: .cancelled)
     status.apply(rephrase: .aborted(.timedOut))
     status.apply(rephrase: .aborted(.nothingSelected))
     #expect(status.state == .ready(email: nil))
     status.apply(rephrase: .aborted(.notLoggedIn))
     status.apply(rephrase: .ignoredBusy)
+    status.apply(rephrase: .cancelled)
     status.apply(rephrase: .aborted(.timedOut))
     #expect(status.state == .notLoggedIn)
 }

@@ -241,4 +241,59 @@ struct RephraseFlowTests {
         #expect(h.entries.isEmpty)
         #expect(h.notifier.notices == [.accessibilityMissing])
     }
+
+    @Test func pickedPromptReachesTheRewriter() async {
+        let h = Harness(clipboard: "OLD", selection: "x", choose: { SavedPrompt(title: "Formal", text: "BE FORMAL") }, rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.instructions == ["BE FORMAL"])
+    }
+
+    @Test func promptIsChosenAfterTheClipboardIsRestored() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        _ = await h.flow.run()
+        let e = h.entries
+        #expect(e.firstIndex(of: "copy")! < e.firstIndex(of: "restore")!)
+        #expect(e.firstIndex(of: "restore")! < e.firstIndex(of: "choose")!)
+        #expect(e.firstIndex(of: "choose")! < e.firstIndex(of: "rewrite")!)
+    }
+
+    @Test func nothingSelectedNeverOpensTheMenu() async {
+        let h = Harness(clipboard: "OLD", selection: nil, rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .aborted(.nothingSelected))
+        #expect(!h.entries.contains("choose"))
+    }
+
+    @Test func cancelledMenuTouchesNothing() async {
+        let cancel = Flag()
+        let h = Harness(clipboard: "OLD", selection: "a", choose: { cancel.isOn ? nil : SavedPrompt(title: "T", text: "P") }, rewrite: { _ in "A" })
+        #expect(await h.flow.run() == .replaced)
+        cancel.isOn = true
+        h.selection = "b"
+        #expect(await h.flow.run() == .cancelled)
+        #expect(h.pasteboard.pasted == ["A"] && h.pasteboard.current == .text("OLD"))
+        #expect(h.flow.lastOriginal == "a" && h.flow.lastResult == "A")
+        #expect(h.notifier.notices.isEmpty && h.instructions.count == 1)
+    }
+
+    @Test func hotkeyWhileTheMenuIsOpenIsIgnored() async {
+        let gate = AsyncGate()
+        let h = Harness(clipboard: "OLD", selection: "x", choose: { await gate.wait(); return SavedPrompt(title: "T", text: "P") }, rewrite: { _ in "y" })
+        async let first = h.flow.run()
+        while !h.entries.contains("choose") { await Task.yield() }
+        #expect(h.flow.isRunning && !h.flow.isBusy)
+        #expect(await h.flow.run() == .ignoredBusy)
+        gate.open()
+        #expect(await first == .replaced)
+        #expect(!h.flow.isRunning)
+    }
+
+    @Test func busyStartsAfterThePickAndEndsWithTheRun() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        h.flow.onBusyChange = { [log = h.log] in log.append("busy(\($0))") }
+        _ = await h.flow.run()
+        let e = h.entries
+        #expect(e.filter { $0.hasPrefix("busy") } == ["busy(true)", "busy(false)"])
+        #expect(e.firstIndex(of: "choose")! < e.firstIndex(of: "busy(true)")!)
+        #expect(e.firstIndex(of: "busy(true)")! < e.firstIndex(of: "rewrite")!)
+    }
 }
