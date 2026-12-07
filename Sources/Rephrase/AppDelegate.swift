@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let picker = PromptPicker(
             load: { files.readPrompts() },
             present: { titles, preselected in quickMenu.present(titles: titles, preselected: preselected) },
-            defaults: .standard
+            store: UserDefaults.standard
         )
         let flow = RephraseFlow(
             keyboard: SystemKeyboard(),
