@@ -156,12 +156,56 @@ struct ClaudeSetupTests {
 
     @Test func setUpInstallsThenLogsIn() async {
         let locator = FakeLocator(.notInstalled)
-        let h = SetupHarness(locator: locator, installer: FakeInstaller { locator.location = .found(claude) })
+        let statusCalls = Counter()
+        let h = SetupHarness(
+            locator: locator,
+            runner: answering(status: { _ in
+                statusCalls.increment() == 1 ? .finished(status: 1, stdout: loggedOut, stderr: "") : connected
+            }),
+            installer: FakeInstaller { locator.location = .found(claude) })
         await h.setup.check()
         await h.setup.perform(.install)
         #expect(h.installer.installs == 1)
-        #expect(h.runner.calls == [run(loginArguments, .seconds(600)), run(statusArguments, .seconds(10))])
-        #expect(h.states == [.notInstalled, .installing, .waitingForLogin, .checking, .ready(email: "alex@example.com")])
+        #expect(h.runner.calls == [
+            run(statusArguments, .seconds(10)), run(loginArguments, .seconds(600)), run(statusArguments, .seconds(10)),
+        ])
+        #expect(h.states == [
+            .notInstalled, .installing, .checking, .waitingForLogin, .checking, .ready(email: "alex@example.com"),
+        ])
+    }
+
+    @Test func setUpKeepsAnExistingLogin() async {
+        let locator = FakeLocator(.notInstalled)
+        let h = SetupHarness(locator: locator, installer: FakeInstaller { locator.location = .found(claude) })
+        await h.setup.check()
+        await h.setup.perform(.install)
+        #expect(h.runner.calls == [run(statusArguments, .seconds(10))])
+        #expect(h.states == [.notInstalled, .installing, .checking, .ready(email: "alex@example.com")])
+    }
+
+    @Test func setUpLeavesALoginThatClaudeRejectedToAClick() async {
+        let locator = FakeLocator(.found(claude))
+        let h = SetupHarness(locator: locator, installer: FakeInstaller { locator.location = .found(claude) })
+        await h.setup.check()
+        h.setup.rephraseFinished(.aborted(.notLoggedIn))
+        locator.location = .notInstalled
+        await h.setup.check()
+        #expect(h.state == .notInstalled)
+        await h.setup.perform(.install)
+        // The local check still finds the old login: replacing it takes a click on "Log In…".
+        #expect(h.state == .notLoggedIn)
+        #expect(h.runner.calls.map(\.arguments) == [statusArguments, statusArguments])
+    }
+
+    @Test func setUpWhoseCheckFailsSaysSo() async {
+        let locator = FakeLocator(.notInstalled)
+        let h = SetupHarness(
+            locator: locator, runner: answering(status: { _ in .timedOut }),
+            installer: FakeInstaller { locator.location = .found(claude) })
+        await h.setup.check()
+        await h.setup.perform(.install)
+        #expect(h.state == .checkFailed("claude auth status didn't answer in time"))
+        #expect(h.runner.calls.map(\.arguments) == [statusArguments])
     }
 
     @Test func installThatLeavesNothingToFindIsAFailure() async {

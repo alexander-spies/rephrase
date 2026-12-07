@@ -44,7 +44,7 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 ## 5. First launch
 
 - Check Claude Code. At launch the menu bar icon pulses while Rephrase checks it. Then open the menu: its first line tells you where you stand. “✓ Claude Code connected” means you're ready. If Claude Code isn't ready, Rephrase also shows a notice at launch: “Claude Code isn't set up yet. Open the Rephrase menu to set it up.” In that case click the first line. It is a button when it ends in “Set Up…” or “Log In…”:
-  - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 280 MB), then starts the login. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
+  - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 280 MB), then logs you in if needed. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
   - “⚠ Claude Code isn't logged in. Log In…” opens your browser. Sign in there with the team account. Rephrase notices on its own when you're done.
 
   No Terminal window opens and you type no command. You don't need to restart Rephrase afterwards.
@@ -82,7 +82,7 @@ The status line shows whether Rephrase can reach Claude Code. It is greyed out u
 | --- | --- |
 | Checking Claude Code… | Rephrase is looking. The icon pulses. |
 | ✓ Claude Code connected (alex@example.com) | Ready. The email is the account Claude Code is logged in with; without one the line just says “Claude Code connected”. |
-| ⚠ Claude Code isn't installed. Set Up… | Click it: Rephrase installs Claude Code, then starts the login. |
+| ⚠ Claude Code isn't installed. Set Up… | Click it: Rephrase installs Claude Code, then logs you in if needed. |
 | ⚠ Claude Code isn't logged in. Log In… | Click it: your browser opens for the login. |
 | Installing Claude Code… | Rephrase is installing. The icon pulses. |
 | Waiting for login in your browser… | Finish the login in the browser. The icon pulses. “Cancel Login” sits right below the line. |
@@ -124,7 +124,7 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again. | The clipboard holds data its app can no longer deliver, for example because that app quit. Copy anything, then rephrase again. |
 | No text selected. | Select some text, then press the shortcut. |
 | Claude Code isn't set up yet. Open the Rephrase menu to set it up. | Rephrase shows this once at launch when Claude Code isn't ready. Open the menu and click the first line (“Set Up…” or “Log In…”). |
-| Claude Code isn't installed. Open the Rephrase menu and choose Set Up… | Choose “Set Up…” in the menu. Rephrase installs Claude Code and starts the login. If you do have Claude Code and Rephrase still says this, that copy isn't signed by Anthropic, such as an old npm install. Rephrase skips it, and “Set Up…” installs a signed one, which Rephrase then uses. |
+| Claude Code isn't installed. Open the Rephrase menu and choose Set Up… | Choose “Set Up…” in the menu. Rephrase installs Claude Code, then logs you in if needed. If you do have Claude Code and Rephrase still says this, that copy isn't signed by Anthropic, such as an old npm install. Rephrase skips it, and “Set Up…” installs a signed one, which Rephrase then uses. |
 | claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase. | You set `claudePath` in config.json, but there's no program at that path. A set path is final, so Rephrase doesn't look anywhere else and “Set Up…” isn't offered. Menu → Edit Settings…, put the right path in or remove the `claudePath` line, then restart Rephrase. |
 | … isn't Claude Code signed by Anthropic, so Rephrase won't run it. | The file at `claudePath` isn't a Claude Code that Anthropic signed. Menu → Edit Settings…, remove the `claudePath` line and restart Rephrase. Rephrase then finds a signed Claude Code or offers “Set Up…”. If you didn't change `claudePath`, something replaced that file: find out what before you continue. |
 | Claude Code isn't logged in. Open the Rephrase menu and choose Log In… | Choose “Log In…” in the menu and sign in in your browser. |

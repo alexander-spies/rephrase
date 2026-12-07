@@ -17,8 +17,8 @@ public struct SetupTiming: Sendable {
 }
 
 /// Runs what the status line at the top of the menu stands for: the check of Claude Code, the
-/// installation followed by the browser login, and stopping that login. It feeds each event to
-/// `ClaudeSetupStatus`, which decides what the line says.
+/// installation followed by the browser login if Claude Code has none, and stopping that login.
+/// It feeds each event to `ClaudeSetupStatus`, which decides what the line says.
 ///
 /// Calls may overlap (menu clicks, the menu opening again): only one install or login runs at a
 /// time, no check runs beside them, and only one check runs at a time.
@@ -77,7 +77,7 @@ public final class ClaudeSetup {
             guard !isSettingUp else { return }
             isSettingUp = true
             runningCheck = nil
-            let loggedIn = if action == .install { await installThenLogIn() } else { await logIn(afterInstall: false) }
+            let loggedIn = if action == .install { await installThenLogIn() } else { await logIn() }
             isSettingUp = false
             if loggedIn { await check() }
         }
@@ -94,29 +94,42 @@ public final class ClaudeSetup {
 
     // MARK: Steps
 
-    /// Returns whether the login that follows the install succeeded.
+    /// Returns whether a login followed the install and succeeded.
     private func installThenLogIn() async -> Bool {
         status.installStarted()
         if let error = await Self.install(with: installer, deadline: timing.installTimeout) {
             status.installFailed(error.reason)
             return false
         }
-        return await logIn(afterInstall: true)
+        let location = await find()
+        guard case .found(let claude) = location else {
+            // The line still says "Installing…", which no check result may replace.
+            status.installFailed("Claude Code still can't be found after setup")
+            return false
+        }
+        status.installSucceeded()
+        let result = await checkResult(at: location)
+        // A login Claude Code already has stays as it is: only a click on "Log In…" replaces it.
+        guard result == .notLoggedIn else {
+            status.apply(check: result)
+            return false
+        }
+        return await logIn(with: claude)
     }
 
     /// Returns whether the login succeeded.
-    private func logIn(afterInstall: Bool) async -> Bool {
+    private func logIn() async -> Bool {
         let location = await find()
         guard case .found(let claude) = location else {
-            if afterInstall {
-                // The line still says "Installing…", which no check result may replace.
-                status.installFailed("Claude Code still can't be found after setup")
-            } else {
-                // A click asked for this, so it replaces a failure that a quiet check would keep.
-                status.apply(lookupAfterClick: await checkResult(at: location))
-            }
+            // A click asked for this, so it replaces a failure that a quiet check would keep.
+            status.apply(lookupAfterClick: await checkResult(at: location))
             return false
         }
+        return await logIn(with: claude)
+    }
+
+    /// Runs the browser login with the `claude` just found; returns whether it succeeded.
+    private func logIn(with claude: URL) async -> Bool {
         let (runner, timeout) = (runner, timing.loginTimeout)
         let task = Task {
             await runner.run(claude, arguments: ["auth", "login", "--claudeai"], workingDirectory: nil, timeout: timeout)

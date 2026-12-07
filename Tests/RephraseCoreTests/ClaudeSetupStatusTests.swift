@@ -170,6 +170,17 @@ import Testing
     #expect(waiting.state == .waitingForLogin)
 }
 
+@Test func aFinishedInstallChecksBeforeAnyLogin() {
+    var status = ClaudeSetupStatus()
+    status.installStarted()
+    status.installSucceeded()
+    #expect(status.state == .checking)
+    #expect(status.pulses)
+    #expect(!status.isWorking)
+    status.apply(check: .ready(email: "a@b.c"))
+    #expect(status.state == .ready(email: "a@b.c"))
+}
+
 @Test func gaveUpLoginOffersLoginAgain() {
     var status = ClaudeSetupStatus()
     status.loginStarted()

@@ -169,6 +169,10 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
 
     public mutating func installFailed(_ reason: String) { state = .installFailed(reason) }
 
+    /// The installation went through. The check that follows decides whether a login is needed,
+    /// and the line says "Checking…" until it has.
+    public mutating func installSucceeded() { state = .checking }
+
     public mutating func loginStarted() { state = .waitingForLogin }
 
     public mutating func loginEnded(_ result: LoginResult) {
