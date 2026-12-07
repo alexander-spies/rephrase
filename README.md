@@ -13,15 +13,35 @@ What happens to the text is up to the prompt. Out of the box, Rephrase turns a d
 
 ## 2. Requirements
 
-- macOS 15 or later.
-- To build Rephrase: Xcode, installed at `/Applications/Xcode.app`. The Makefile uses Xcode's tools on its own (it sets `DEVELOPER_DIR`), so `make` works whatever `xcode-select` points to. If you run `swift build` or `swift test` yourself, either point `xcode-select` at Xcode (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`) or set `DEVELOPER_DIR` to that path.
+- macOS 15 or later, on Apple silicon or Intel.
 - Claude Code, logged in with a Claude account that includes Claude Code. You don't need Homebrew or Terminal for it. Any of these works:
   - Let Rephrase install it. The menu offers “Set Up…” (see section 5).
   - Install it yourself, for example with Homebrew (`brew install --cask claude-code`).
   - Use the copy that comes with Claude Desktop. Claude Desktop only downloads it once you have used its “Code” area.
 - Rephrase only runs a `claude` that Anthropic signed. In the usual places it skips a `claude` that isn't signed, such as an old npm install. Rephrase looks in this order: the path in `claudePath` (if you set one), the usual places (such as Homebrew's and `~/.local/bin`), then Claude Desktop's copy.
 
-## 3. Create a signing certificate (once)
+## 3. Install the download
+
+No Xcode and no Terminal needed.
+
+1. Download [**Rephrase.zip**](https://github.com/alexander-spies/rephrase/releases/latest/download/Rephrase.zip) from the [latest release](https://github.com/alexander-spies/rephrase/releases/latest). Safari unpacks it on its own; otherwise double-click the zip.
+2. Drag **Rephrase.app** into your Applications folder. “Launch at Login” only works from there.
+3. Double-click Rephrase. macOS says it can't check the app for malware, because Rephrase isn't notarized by Apple (see below). Click **Done** (German: *Fertig*), not “Move to Trash”.
+
+   <img src="docs/assets/install-not-opened.png" alt="macOS dialog: “Rephrase.app” Not Opened, with the buttons Move to Trash and Done" width="320">
+
+4. Open **System Settings → Privacy & Security** (*Datenschutz & Sicherheit*) and scroll down to **Security** (*Sicherheit*). Next to “Rephrase.app” was blocked, click **Open Anyway** (*Dennoch öffnen*) and confirm with your password or Touch ID.
+5. When macOS asks once more, click **Open Anyway** again. Rephrase starts and its icon appears in the menu bar. Continue with section 5.
+
+You do this once per version: a newly downloaded version asks again. Your Accessibility permission stays, because every version is signed with the same certificate.
+
+Why the warning? macOS only opens a downloaded app without asking if Apple has notarized it, which needs a paid Apple Developer account. Rephrase is signed, but with its own certificate. If you'd rather not trust a downloaded app, build it yourself (section 4).
+
+## 4. Build from source (developers)
+
+You need Xcode, installed at `/Applications/Xcode.app`. The Makefile uses Xcode's tools on its own (it sets `DEVELOPER_DIR`), so `make` works whatever `xcode-select` points to. If you run `swift build` or `swift test` yourself, either point `xcode-select` at Xcode (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`) or set `DEVELOPER_DIR` to that path.
+
+### Create a signing certificate (once)
 
 With a fixed certificate, the Accessibility permission survives rebuilds.
 
@@ -33,7 +53,7 @@ With a fixed certificate, the Accessibility permission survives rebuilds.
 
 macOS marks the certificate as not trusted. Signing with it should work anyway, and the build script finds it regardless. Without a certificate the script signs ad hoc and prints a loud warning, because then you have to grant Accessibility permission again after every build. To sign with a different identity, set the environment variable `REPHRASE_SIGN_IDENTITY`.
 
-## 4. Build and install
+### Build and install
 
 ```sh
 make install
@@ -42,6 +62,10 @@ make install
 This builds `build/Rephrase.app`, signs it, quits a running instance, copies the app to `~/Applications/Rephrase.app` and launches it. To only build and sign, run `make app`.
 
 The first time you sign with the new certificate, macOS may ask whether `codesign` can use the key in your keychain. Enter the keychain password (usually your login password) and choose “Always Allow”. Otherwise the prompt comes back on every build.
+
+### Release build
+
+`make release` builds `build/Rephrase.zip` for the download: one app for Apple silicon and Intel, signed with the certificate above. It refuses to sign ad hoc, because users would then lose their Accessibility permission with every update. Upload the zip to a GitHub release under exactly that name, so the download link `releases/latest/download/Rephrase.zip` keeps working.
 
 ## 5. First launch
 
