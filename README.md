@@ -45,11 +45,13 @@ The first time you sign with the new certificate, macOS may ask whether `codesig
 
 ## 5. First launch
 
-- Check Claude Code. At launch the menu bar icon pulses while Rephrase checks it. Then open the menu: its first line tells you where you stand. “✓ Claude Code connected” means you're ready. If Claude Code isn't ready, Rephrase also shows a notice at launch: “Claude Code isn't set up yet. Open the Rephrase menu to set it up.” In that case click the first line. It is a button when it ends in “Set Up…” or “Log In…”:
+- Check Claude Code. At launch the menu bar icon pulses while Rephrase checks it. Then open the menu: its first line tells you where you stand. “✓ Claude Code connected” means you're ready. If Claude Code isn't ready, Rephrase also shows a notice at launch, for example “Claude Code isn't set up yet. Click the Rephrase icon in the menu bar.” In that case click the first line. It is a button when it ends in “Set Up…” or “Log In…”:
   - “⚠ Claude Code isn't installed. Set Up…” downloads and installs Claude Code (about 400 MB), then logs you in if needed. Rephrase checks the download's checksum and Anthropic's signature before it runs anything.
   - “⚠ Claude Code isn't logged in. Log In…” opens your browser. Sign in there with your Claude account. Rephrase notices on its own when you're done.
 
   No Terminal window opens and you type no command. You don't need to restart Rephrase afterwards.
+
+  If you set `claudePath` in config.json and that path is wrong, the first line says so and ends in “Edit Settings…”. Click it: config.json opens. Fix or remove `claudePath`, then restart Rephrase (see Troubleshooting).
 - Grant Accessibility permission (menu → Allow Accessibility…) and switch Rephrase on in System Settings. Until you do, Rephrase reminds you at launch.
 - Allow clipboard access. macOS asks once when Rephrase starts. After that, choose “Always Allow” for Rephrase in System Settings → Privacy & Security. If you don't, macOS may ask again when you press the shortcut, or Rephrase gives up without touching the clipboard.
 - Allow notifications. Rephrase reports problems that way.
@@ -91,8 +93,8 @@ The status line shows whether Rephrase can reach Claude Code. It is greyed out u
 | ⚠ Couldn't install Claude Code: … Try Again… | The installation failed. Click it to repeat the step. “Open Install Guide…” sits right below the line. |
 | ⚠ Couldn't log in: … Try Again… | The login failed. Click it to repeat the step. |
 | ⚠ Couldn't check Claude Code: … Try Again… | Rephrase couldn't get an answer about the login. Click it to check again. |
-| ⚠ claudePath in config.json points to nothing | Not clickable. See Troubleshooting. |
-| ⚠ claudePath in config.json isn't signed by Anthropic | Not clickable. See Troubleshooting. |
+| ⚠ claudePath in config.json points to nothing. Edit Settings… | Click it: config.json opens. Fix or remove `claudePath`, then restart Rephrase. See Troubleshooting. |
+| ⚠ claudePath in config.json isn't signed by Anthropic. Edit Settings… | Click it: config.json opens. Remove `claudePath`, then restart Rephrase. See Troubleshooting. |
 
 A rephrase that fails because Claude Code is missing or logged out changes the line too. The local check can't see a login that was revoked on Anthropic's side, so after such a failure the line stays on “Log In…” until you log in or a rephrase works again.
 
@@ -150,11 +152,12 @@ Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and
 | Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase. | Do just that. If Rephrase isn't listed there, restart it and answer the macOS prompt. After that it shows up in the list. |
 | Rephrase can't save what's on the clipboard, so it left it alone. Copy some text, then try again. | The clipboard holds data its app can no longer deliver, for example because that app quit. Copy anything, then rephrase again. |
 | No text selected. | Select some text, then press the shortcut. |
-| Claude Code isn't set up yet. Open the Rephrase menu to set it up. | Rephrase shows this once at launch when Claude Code isn't ready. Open the menu and click the first line (“Set Up…” or “Log In…”). |
-| Claude Code isn't installed. Open the Rephrase menu and choose Set Up… | Choose “Set Up…” in the menu. Rephrase installs Claude Code, then logs you in if needed. If you do have Claude Code and Rephrase still says this, that copy isn't signed by Anthropic, such as an old npm install. Rephrase skips it, and “Set Up…” installs a signed one, which Rephrase then uses. |
-| claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase. | You set `claudePath` in config.json, but there's no program at that path. A set path is final, so Rephrase doesn't look anywhere else and “Set Up…” isn't offered. Menu → Edit Settings…, put the right path in or remove the `claudePath` line, then restart Rephrase. |
-| … isn't Claude Code signed by Anthropic, so Rephrase won't run it. | The file at `claudePath` isn't a Claude Code that Anthropic signed. Menu → Edit Settings…, remove the `claudePath` line and restart Rephrase. Rephrase then finds a signed Claude Code or offers “Set Up…”. If you didn't change `claudePath`, something replaced that file: find out what before you continue. |
-| Claude Code isn't logged in. Open the Rephrase menu and choose Log In… | Choose “Log In…” in the menu and sign in in your browser. |
+| Claude Code isn't set up yet. Click the Rephrase icon in the menu bar. | Rephrase shows this once at launch when Claude Code isn't installed or logged in. Click the icon and then the first line of the menu (“Set Up…” or “Log In…”). |
+| Rephrase couldn't check Claude Code. Click the Rephrase icon in the menu bar. | Rephrase shows this once at launch when it couldn't get an answer about the login. The first line of the menu names the reason. Click “Try Again…” there. |
+| Claude Code isn't installed. Click the Rephrase icon in the menu bar and choose Set Up… | Choose “Set Up…” in the menu. Rephrase installs Claude Code, then logs you in if needed. If you do have Claude Code and Rephrase still says this, that copy isn't signed by Anthropic, such as an old npm install. Rephrase skips it, and “Set Up…” installs a signed one, which Rephrase then uses. |
+| claudePath in config.json points to nothing. Fix or remove it, then restart Rephrase. | You set `claudePath` in config.json, but there's no program at that path. A set path is final, so Rephrase doesn't look anywhere else and “Set Up…” isn't offered. Click the first line of the menu (“… Edit Settings…”): config.json opens. Put the right path in or remove the `claudePath` line, then restart Rephrase. |
+| … isn't Claude Code signed by Anthropic, so Rephrase won't run it. | The file at `claudePath` isn't a Claude Code that Anthropic signed. Click the first line of the menu (“… Edit Settings…”): config.json opens. Remove the `claudePath` line and restart Rephrase. Rephrase then finds a signed Claude Code or offers “Set Up…”. If you didn't change `claudePath`, something replaced that file: find out what before you continue. |
+| Claude Code isn't logged in. Click the Rephrase icon in the menu bar and choose Log In… | Choose “Log In…” in the menu and sign in in your browser. |
 | ⚠ Couldn't install Claude Code: … Try Again… (first menu line) | The text after the colon names the failed step, for example no network, or a download that doesn't match its checksum or Anthropic's signature. Fix that and click “Try Again…”. If it keeps failing, choose “Open Install Guide…” and install Claude Code the way Anthropic describes. The line stays until you click “Try Again…” or Rephrase finds Claude Code installed, for example the one you installed that way. |
 | ⚠ Couldn't log in: … Try Again… (first menu line) | The text after the colon is the reason Claude Code gave, for example a locked keychain. Fix that, then click “Try Again…”. |
 | ⚠ Couldn't check Claude Code: … Try Again… (first menu line) | Rephrase couldn't get an answer about the login, for example because Claude Code didn't answer in time. Click “Try Again…”. |
