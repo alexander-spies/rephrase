@@ -1,5 +1,7 @@
 #!/bin/bash
 # Builds build/Rephrase.app and signs it. With --install it also installs the app to ~/Applications and launches it.
+# With --release it builds for Apple silicon and Intel, insists on the fixed signing identity and zips the app
+# to build/Rephrase.zip for a GitHub release.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,15 +13,21 @@ IDENTITY="${REPHRASE_SIGN_IDENTITY:-Rephrase Local Signing}"
 APP="$ROOT/build/Rephrase.app"
 
 INSTALL=0
+RELEASE=0
 for arg in "$@"; do
     case "$arg" in
         --install) INSTALL=1 ;;
-        *) echo "Unknown argument: $arg (allowed: --install)" >&2; exit 2 ;;
+        --release) RELEASE=1 ;;
+        *) echo "Unknown argument: $arg (allowed: --install, --release)" >&2; exit 2 ;;
     esac
 done
 
-swift build -c release
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BUILD_FLAGS=(-c release)
+if [ "$RELEASE" -eq 1 ]; then
+    BUILD_FLAGS+=(--arch arm64 --arch x86_64)
+fi
+swift build "${BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -41,6 +49,11 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 if security find-identity -p codesigning | grep -F "\"$IDENTITY\"" >/dev/null; then
     codesign --force --options runtime --sign "$IDENTITY" "$APP"
     echo "Signed with \"$IDENTITY\"."
+elif [ "$RELEASE" -eq 1 ]; then
+    # Users' Accessibility permission is tied to the signing certificate. An ad hoc release would
+    # lose it with every update, so a release is never signed ad hoc.
+    echo "Identity \"$IDENTITY\" not found. A release must be signed with it, see README." >&2
+    exit 1
 else
     codesign --force --options runtime --sign - "$APP"
     echo "" >&2
@@ -50,6 +63,15 @@ else
 fi
 
 echo "Built: $APP"
+
+if [ "$RELEASE" -eq 1 ]; then
+    codesign --verify --strict "$APP"
+    ZIP="$ROOT/build/Rephrase.zip"
+    rm -f "$ZIP"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+    echo "Zipped: $ZIP"
+    shasum -a 256 "$ZIP"
+fi
 
 if [ "$INSTALL" -eq 1 ]; then
     DEST="$HOME/Applications/Rephrase.app"

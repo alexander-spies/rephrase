@@ -1,4 +1,4 @@
-.PHONY: test build app install
+.PHONY: test build app install release
 
 export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 
@@ -13,3 +13,6 @@ app:
 
 install:
 	scripts/build-app.sh --install
+
+release:
+	scripts/build-app.sh --release
