@@ -21,6 +21,11 @@ public struct SupportFiles: Sendable {
 
     /// The built-in prompt's file name, without `.md`, and its title when no prompt file is left.
     public static let defaultPromptTitle = "English for Teams"
+    /// The title an older version's `prompt.md` gets in the new prompts folder.
+    static let migratedPromptTitle = "My Prompt"
+
+    /// The single prompt of versions before the prompts folder. Read once to seed the folder, never written.
+    private var oldPromptURL: URL { directory.appending(path: "prompt.md") }
 
     private static let examplesTemplate = """
         <!--
@@ -42,12 +47,18 @@ public struct SupportFiles: Sendable {
     }
 
     /// Creates missing files with defaults. Existing files stay untouched. The prompts folder gets
-    /// the built-in prompt only when the folder itself is missing: emptying it is the user's choice.
+    /// its first prompt only when the folder itself is missing: emptying it is the user's choice.
+    /// That prompt is the text of an older version's `prompt.md`, if it holds one, else the built-in prompt.
     public func ensureDefaults() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: promptsDirectory.path) {
             try FileManager.default.createDirectory(at: promptsDirectory, withIntermediateDirectories: true)
-            try createIfMissing(promptsDirectory.appending(path: "\(Self.defaultPromptTitle).md"), DefaultPrompt.text)
+            let oldPrompt = read(oldPromptURL)
+            if oldPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                try createIfMissing(promptsDirectory.appending(path: "\(Self.defaultPromptTitle).md"), DefaultPrompt.text)
+            } else {
+                try createIfMissing(promptsDirectory.appending(path: "\(Self.migratedPromptTitle).md"), oldPrompt)
+            }
         }
         try createIfMissing(examplesURL, Self.examplesTemplate)
         try createIfMissing(configURL, Self.configTemplate)

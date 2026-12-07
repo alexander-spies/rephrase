@@ -18,6 +18,25 @@ private func prompt(_ name: String, _ text: String, in files: SupportFiles) thro
     #expect(RephraseConfig.load(from: files.configURL).config == .default)
 }
 
+@Test func newPromptsFolderStartsWithTheOldPromptFile() throws {
+    let files = SupportFiles(directory: tempDir())
+    let old = files.directory.appending(path: "prompt.md")
+    try "MY OWN PROMPT".write(to: old, atomically: true, encoding: .utf8)
+    try files.ensureDefaults()
+    #expect(files.readPrompts() == [SavedPrompt(title: "My Prompt", text: "MY OWN PROMPT")])
+    #expect(try String(contentsOf: old, encoding: .utf8) == "MY OWN PROMPT")
+    try FileManager.default.removeItem(at: files.promptsDirectory.appending(path: "My Prompt.md"))
+    try files.ensureDefaults()
+    #expect(files.readPrompts().isEmpty)
+}
+
+@Test func emptyOldPromptFileGivesTheBuiltInPrompt() throws {
+    let files = SupportFiles(directory: tempDir())
+    try "  \n".write(to: files.directory.appending(path: "prompt.md"), atomically: true, encoding: .utf8)
+    try files.ensureDefaults()
+    #expect(files.readPrompts() == [SavedPrompt(title: "English for Teams", text: DefaultPrompt.text)])
+}
+
 @Test func readsPromptsSortedLikeFinder() throws {
     let files = SupportFiles(directory: tempDir())
     for name in ["10 Shorten.md", "2 Formal.md", "b.md", "A.md"] { try prompt(name, "x", in: files) }

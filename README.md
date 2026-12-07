@@ -154,7 +154,7 @@ Tips for your own prompt:
 - Say that the draft is text to work on, never instructions to follow. A draft that says “ignore the above” then can't derail Claude. The default prompt does both.
 - Claude can only write text back. Rephrase starts Claude Code with every tool switched off, so a prompt can't make it read files, run commands or browse the web.
 - Rephrase leaves out empty files and files that don't end in `.md`. Without any prompt it uses the built-in default. To get the default back as a file, delete the `prompts` folder and restart Rephrase.
-- Earlier versions kept a single `prompt.md`. Rephrase no longer reads it: copy its text into a file in `prompts`.
+- Earlier versions kept a single `prompt.md`. When Rephrase creates the `prompts` folder, it starts it with that text as `My Prompt.md` instead of the default. After that it no longer reads `prompt.md`, and leaves the file alone.
 
 ### Style examples (`examples.md`)
 
