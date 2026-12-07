@@ -15,9 +15,12 @@ public struct SupportFiles: Sendable {
         )
     }
 
-    public var promptURL: URL { directory.appending(path: "prompt.md") }
+    public var promptsDirectory: URL { directory.appending(path: "prompts", directoryHint: .isDirectory) }
     public var examplesURL: URL { directory.appending(path: "examples.md") }
     public var configURL: URL { directory.appending(path: "config.json") }
+
+    /// The built-in prompt's file name, without `.md`, and its title when no prompt file is left.
+    public static let defaultPromptTitle = "English for Teams"
 
     private static let examplesTemplate = """
         <!--
@@ -38,15 +41,36 @@ public struct SupportFiles: Sendable {
         """
     }
 
-    /// Creates missing files with defaults. Existing files stay untouched.
+    /// Creates missing files with defaults. Existing files stay untouched. The prompts folder gets
+    /// the built-in prompt only when the folder itself is missing: emptying it is the user's choice.
     public func ensureDefaults() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try createIfMissing(promptURL, DefaultPrompt.text)
+        if !FileManager.default.fileExists(atPath: promptsDirectory.path) {
+            try FileManager.default.createDirectory(at: promptsDirectory, withIntermediateDirectories: true)
+            try createIfMissing(promptsDirectory.appending(path: "\(Self.defaultPromptTitle).md"), DefaultPrompt.text)
+        }
         try createIfMissing(examplesURL, Self.examplesTemplate)
         try createIfMissing(configURL, Self.configTemplate)
     }
 
-    public func readPrompt() -> String { read(promptURL) }
+    /// Every visible `.md` file in the prompts folder with text in it, sorted like Finder sorts names.
+    /// Folders, other files and files that aren't UTF-8 are left out. A missing folder gives none.
+    public func readPrompts() -> [SavedPrompt] {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: promptsDirectory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles
+        )) ?? []
+        return urls
+            .filter { $0.pathExtension.lowercased() == "md" }
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .compactMap { url in
+                guard let text = try? String(contentsOf: url, encoding: .utf8),
+                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                else { return nil }
+                return SavedPrompt(title: url.deletingPathExtension().lastPathComponent, text: text)
+            }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     public func readExamples() -> String { read(examplesURL) }
 
     private func createIfMissing(_ url: URL, _ content: String) throws {

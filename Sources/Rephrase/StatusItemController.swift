@@ -66,7 +66,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             copyOriginalItem,
             copyResultItem,
             .separator(),
-            NSMenuItem(title: "Edit Prompt…", action: #selector(editPrompt), keyEquivalent: ""),
+            NSMenuItem(title: "Edit Prompts…", action: #selector(editPrompts), keyEquivalent: ""),
             NSMenuItem(title: "Edit Style Examples…", action: #selector(editExamples), keyEquivalent: ""),
             NSMenuItem(title: "Edit Settings…", action: #selector(editConfig), keyEquivalent: ""),
             NSMenuItem(title: "Show Folder in Finder", action: #selector(showFolder), keyEquivalent: ""),
@@ -240,7 +240,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc private func editPrompt() { NSWorkspace.shared.open(files.promptURL) }
+    @objc private func editPrompts() { NSWorkspace.shared.open(files.promptsDirectory) }
     @objc private func editExamples() { NSWorkspace.shared.open(files.examplesURL) }
     @objc private func editConfig() { NSWorkspace.shared.open(files.configURL) }
     @objc private func showFolder() { NSWorkspace.shared.open(files.directory) }

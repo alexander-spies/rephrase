@@ -3,7 +3,7 @@ import ApplicationServices
 import RephraseCore
 
 /// Wires the core flow to the system adapters. Changes to config.json (hotkey, model, path)
-/// apply after a restart; prompt.md and examples.md are re-read on every run.
+/// apply after a restart; the prompts folder and examples.md are re-read on every run.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var notifier: UserNotifier?
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model: config.model,
             timeout: .seconds(config.timeoutSeconds),
             workingDirectory: files.directory,
-            systemPrompt: { PromptBuilder.systemPrompt(basePrompt: files.readPrompt(), examples: files.readExamples()) }
+            systemPrompt: { PromptBuilder.systemPrompt(basePrompt: files.readPrompts().first?.text ?? "", examples: files.readExamples()) }
         )
         let flow = RephraseFlow(
             keyboard: SystemKeyboard(),
