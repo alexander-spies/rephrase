@@ -40,7 +40,7 @@ final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate 
     }
 
     func notify(_ notice: Notice) {
-        statusItem.showMessage(notice.message)
+        statusItem.showMessage(notice)
         statusItem.flashWarning()
         hud.noticeArrived(notice.message)
         guard let center else { return }

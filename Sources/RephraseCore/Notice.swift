@@ -64,4 +64,34 @@ public enum Notice: Equatable, Sendable {
             "Rephrase needs permanent clipboard access. In System Settings → Privacy & Security, choose “Always Allow” for Rephrase."
         }
     }
+
+    /// The notice reports a problem with Claude Code's setup, which the menu's status line shows too.
+    public var isAboutClaudeSetup: Bool {
+        switch self {
+        case .claudeSetupNeeded, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted: true
+        default: false
+        }
+    }
+
+    /// Whether the status line, now showing `state`, has left this notice behind: it no longer
+    /// shows the problem the notice reports, because it's fixed, being fixed, or a different one.
+    /// Only notices about the setup go stale this way; every other one stays until the next rephrase.
+    public func isOutdated(by state: ClaudeSetupState) -> Bool {
+        guard isAboutClaudeSetup else { return false }
+        switch (self, state) {
+        case (.claudeNotFound, .notInstalled), (.claudeNotFound, .installFailed),
+             (.notLoggedIn, .notLoggedIn), (.notLoggedIn, .loginFailed),
+             (.claudePathMissing, .configuredPathMissing),
+             (.claudeUntrusted, .configuredPathUntrusted):
+            return false
+        case (.claudeSetupNeeded, _):
+            // "Isn't set up yet" fits every line that shows a problem.
+            switch state {
+            case .ready, .checking, .installing, .waitingForLogin: return true
+            default: return false
+            }
+        default:
+            return true
+        }
+    }
 }

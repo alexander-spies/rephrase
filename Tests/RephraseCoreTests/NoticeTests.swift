@@ -41,3 +41,31 @@ import Testing
     #expect(Notice.claudeSetupNeeded.message
         == "Claude Code isn't set up yet. Open the Rephrase menu to set it up.")
 }
+@Test func onlyClaudeSetupNoticesAreAboutTheSetup() {
+    let setup: [Notice] = [.claudeSetupNeeded, .claudeNotFound, .notLoggedIn, .claudePathMissing, .claudeUntrusted("/x")]
+    #expect(setup.allSatisfy { $0.isAboutClaudeSetup })
+    let others: [Notice] = [
+        .accessibilityMissing, .nothingSelected, .timedOut, .emptyResponse, .failed("x"), .targetChanged, .mentionLost,
+        .formattingLost, .configWarning("x"), .hotkeyUnavailable, .supportFolderUnavailable, .loginItemFailed("x"),
+        .pasteboardAccessNeeded, .clipboardUnreadable,
+    ]
+    #expect(!others.contains { $0.isAboutClaudeSetup })
+}
+@Test func aSetupNoticeGoesOnceTheStatusLineNoLongerShowsItsProblem() {
+    let all: [ClaudeSetupState] = [
+        .checking, .ready(email: "a@b.c"), .notInstalled, .notLoggedIn, .configuredPathMissing, .configuredPathUntrusted,
+        .checkFailed("r"), .installing, .waitingForLogin, .installFailed("r"), .loginFailed("r"),
+    ]
+    func keptBy(_ notice: Notice) -> [ClaudeSetupState] { all.filter { !notice.isOutdated(by: $0) } }
+    #expect(keptBy(.claudeNotFound) == [.notInstalled, .installFailed("r")])
+    #expect(keptBy(.notLoggedIn) == [.notLoggedIn, .loginFailed("r")])
+    #expect(keptBy(.claudePathMissing) == [.configuredPathMissing])
+    #expect(keptBy(.claudeUntrusted("/x")) == [.configuredPathUntrusted])
+    #expect(keptBy(.claudeSetupNeeded) == [
+        .notInstalled, .notLoggedIn, .configuredPathMissing, .configuredPathUntrusted, .checkFailed("r"),
+        .installFailed("r"), .loginFailed("r"),
+    ])
+    // Every other notice stays until the next rephrase.
+    #expect(keptBy(.formattingLost) == all)
+    #expect(keptBy(.timedOut) == all)
+}
