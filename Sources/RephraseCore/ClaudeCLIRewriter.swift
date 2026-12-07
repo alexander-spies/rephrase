@@ -55,6 +55,9 @@ public struct ClaudeCLIRewriter: RewriteService {
         return env
     }
 
+    /// Off the caller's actor whatever the language mode: `locate` checks the signature of a
+    /// large binary, which takes up to a second, and the app calls this from the main actor.
+    @concurrent
     public func rewrite(draft: String) async throws(RewriteError) -> String {
         // Launch the file the locator checked, not its path again: a symlink could be re-pointed in between.
         let executable: URL

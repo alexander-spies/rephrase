@@ -82,6 +82,16 @@ private func lines(_ url: URL) throws -> [String] {
         #expect(lookups.withLock { $0 } == 2)
     }
 
+    /// The lookup checks the signature of a large binary, which takes up to a second: called from
+    /// the main actor, as the app does, it must still run elsewhere.
+    @MainActor @Test func looksUpClaudeOffTheMainThread() async {
+        let locator = FakeLocator(.notInstalled)
+        let subject = rewriter(fakeExecutable("echo hi"), locate: { locator.locate() })
+        await #expect(throws: RewriteError.claudeNotFound) { try await subject.rewrite(draft: "x") }
+        #expect(locator.calls == 1)
+        #expect(locator.callsOnMainThread == 0)
+    }
+
     @Test func verifiesAndLaunchesTheFileBehindASymlink() async throws {
         let real = fakeExecutable("cat >/dev/null; echo verified")
         let swapped = fakeExecutable("cat >/dev/null; echo swapped")
