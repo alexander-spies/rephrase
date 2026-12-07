@@ -28,7 +28,8 @@ public enum ResponseCleaner {
 
     /// The result is pasted wherever the user is, a terminal included: an escape sequence there
     /// can end bracketed paste early, and bidi overrides make text read differently than it is.
-    private static func withoutControls(_ text: String) -> String {
+    /// Text from a command that goes into the menu or a notice gets the same treatment.
+    static func withoutControls(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()
         scalars.append(contentsOf: text.unicodeScalars.filter { scalar in
             switch scalar.value {
