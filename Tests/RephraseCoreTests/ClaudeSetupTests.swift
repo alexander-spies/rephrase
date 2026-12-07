@@ -284,6 +284,19 @@ struct ClaudeSetupTests {
         #expect(h.runner.calls.isEmpty)
     }
 
+    @Test func claudeInstalledAnotherWayEndsAFailedInstall() async {
+        let locator = FakeLocator(.notInstalled)
+        let h = SetupHarness(
+            locator: locator, runner: answering(status: { _ in .finished(status: 1, stdout: loggedOut, stderr: "") }),
+            installer: FakeInstaller { () async throws(InstallError) in throw .notSigned })
+        await h.setup.check()
+        await h.setup.perform(.install)
+        #expect(h.state == .installFailed("the download isn't signed by Anthropic"))
+        locator.location = .found(claude)
+        await h.setup.check()
+        #expect(h.state == .notLoggedIn)
+    }
+
     @Test func installTakingTooLongIsCancelled() async throws {
         let h = SetupHarness(
             locator: FakeLocator(.notInstalled), installer: FakeInstaller(answer: FakeInstaller.untilCancelled),

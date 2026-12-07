@@ -111,6 +111,24 @@ import Testing
     #expect(status.state == .ready(email: nil))
 }
 
+@Test func aQuietCheckThatFindsClaudeEndsAnInstallFailure() {
+    var status = ClaudeSetupStatus()
+    status.installStarted()
+    status.installFailed("r")
+    status.apply(check: .notLoggedIn)
+    #expect(status.state == .notLoggedIn)
+
+    // Also when the local check finds a login that a rephrase saw rejected.
+    var rejected = ClaudeSetupStatus()
+    rejected.apply(check: .ready(email: "a@b.c"))
+    rejected.apply(rephrase: .aborted(.notLoggedIn))
+    rejected.apply(check: .notInstalled)
+    rejected.installStarted()
+    rejected.installFailed("r")
+    rejected.apply(check: .ready(email: "a@b.c"))
+    #expect(rejected.state == .notLoggedIn)
+}
+
 @Test func aNewAttemptReplacesAFailure() {
     var status = ClaudeSetupStatus()
     status.installFailed("r")

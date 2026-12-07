@@ -78,7 +78,7 @@ extension ClaudeSetupState {
 /// check results, rephrase outcomes and install or login events. While Rephrase installs or
 /// waits for a login nothing else may change the line. A rephrase that Claude rejected for
 /// its login outranks a local check that still finds credentials, until a rephrase works or a
-/// login succeeds.
+/// login succeeds. An install or login failure keeps its reason as long as it still applies.
 public struct ClaudeSetupStatus: Equatable, Sendable {
     public private(set) var state: ClaudeSetupState = .checking
     /// A rephrase ran into a login that Claude refused although the local check was fine.
@@ -116,7 +116,7 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         case .ready(let email):
             lastEmail = email
             if loginRejected {
-                replaceUnlessFailed(with: .notLoggedIn)
+                replaceUnlessLoginFailed(with: .notLoggedIn)
             } else {
                 state = .ready(email: email)
             }
@@ -127,7 +127,7 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
             default: break
             }
         case .notInstalled: replaceUnlessFailed(with: .notInstalled)
-        case .notLoggedIn: replaceUnlessFailed(with: .notLoggedIn)
+        case .notLoggedIn: replaceUnlessLoginFailed(with: .notLoggedIn)
         case .configuredPathMissing: replaceUnlessFailed(with: .configuredPathMissing)
         case .configuredPathUntrusted: replaceUnlessFailed(with: .configuredPathUntrusted)
         }
@@ -202,6 +202,13 @@ public struct ClaudeSetupStatus: Equatable, Sendable {
         case .installFailed, .loginFailed: break
         default: state = new
         }
+    }
+
+    /// For a check that found Claude Code without a login: a failed install's reason no longer
+    /// applies then (it got installed some other way), a failed login's still does.
+    private mutating func replaceUnlessLoginFailed(with new: ClaudeSetupState) {
+        if case .loginFailed = state { return }
+        state = new
     }
 
     /// One short line out of whatever a failed command printed, for the menu.
