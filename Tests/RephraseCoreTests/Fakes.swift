@@ -57,8 +57,12 @@ final class FakePasteboard: PasteboardAccess {
     /// Like `NSPasteboard.types`: reading types needs no access.
     var hasContent: Bool { current.items.contains { !$0.isEmpty } }
 
+    /// Full captures taken; each one makes the source app render every type.
+    private(set) var snapshotCount = 0
+
     func snapshot() -> PasteboardSnapshot {
-        unreadable ? PasteboardSnapshot(items: current.items.map { _ in [] }) : current
+        snapshotCount += 1
+        return unreadable ? PasteboardSnapshot(items: current.items.map { _ in [] }) : current
     }
 
     func restore(_ snapshot: PasteboardSnapshot) {

@@ -117,6 +117,13 @@ struct RephraseFlowTests {
         #expect(h.flow.lastResult == "y" && h.notifier.notices == [.targetChanged])
     }
 
+    @Test func unchangedClipboardIsCapturedOnlyOnce() async {
+        let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
+        #expect(await h.flow.run() == .replaced)
+        #expect(h.pasteboard.snapshotCount == 1)
+        #expect(h.pasteboard.current == .text("OLD"))
+    }
+
     @Test func clipboardCopiedDuringWaitWins() async {
         let h = Harness(clipboard: "OLD", selection: "x", rewrite: { _ in "y" })
         h.duringRewrite = { h.pasteboard.userCopies("NEW") }

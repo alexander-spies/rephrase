@@ -153,6 +153,7 @@ public final class RephraseFlow {
         let draft = pasteboard.readString() ?? ""
         let findings = RichContentDetector.inspect(html: pasteboard.readHTML(), rtf: pasteboard.readRTF())
         pasteboard.restore(saved)
+        let restoredCount = pasteboard.changeCount
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return abort(.nothingSelected)
         }
@@ -175,8 +176,12 @@ public final class RephraseFlow {
 
         // Keep whatever the user copied while waiting. If that can't be read, fall back to `saved`,
         // which is complete: only the unreadable mid-wait copy is lost, the clipboard is not wiped.
-        let again = pasteboard.snapshot()
-        let restoreTarget = isLossy(again) ? saved : again
+        // An unchanged clipboard still holds `saved`, which spares a second full capture.
+        var restoreTarget = saved
+        if pasteboard.changeCount != restoredCount {
+            let again = pasteboard.snapshot()
+            if !isLossy(again) { restoreTarget = again }
+        }
         pasteboard.writeTransientString(result)
         keyboard.sendPaste()
         // Restoring before a slow target app has fetched the result would make it paste the old clipboard.
