@@ -9,7 +9,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let files: SupportFiles
     private weak var flow: RephraseFlow?
     private weak var notifier: UserNotifier?
+    private weak var setup: ClaudeSetup?
 
+    /// Anthropic's install guide, for when Rephrase couldn't install Claude Code itself.
+    private static let installGuideURL = URL(string: "https://code.claude.com/docs")!
+
+    private let setupItem = NSMenuItem(title: "", action: #selector(runSetupAction), keyEquivalent: "")
+    private let cancelLoginItem = NSMenuItem(title: "Cancel Login", action: #selector(cancelLogin), keyEquivalent: "")
+    private let installGuideItem = NSMenuItem(title: "Open Install Guide…", action: #selector(openInstallGuide), keyEquivalent: "")
     private let messageItem = NSMenuItem()
     private let copyOriginalItem = NSMenuItem(title: "Copy Last Original", action: #selector(copyLastOriginal), keyEquivalent: "")
     private let copyResultItem = NSMenuItem(title: "Copy Last Result", action: #selector(copyLastResult), keyEquivalent: "")
@@ -18,7 +25,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let hotkeyItem = NSMenuItem()
     private let hotkey: HotkeySpec
 
-    private var isBusy = false
+    /// A rephrase runs.
+    private var isFlowBusy = false
+    /// Rephrase checks Claude Code, installs it or waits for the login.
+    private var isSetupWorking = false
     private var isWarning = false
     private var warningReset: Task<Void, Never>?
     private var pulse: Task<Void, Never>?
@@ -33,6 +43,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         messageItem.isEnabled = false
         messageItem.isHidden = true
+        setupItem.isEnabled = false
+        // Both belong to the status line above them.
+        cancelLoginItem.isHidden = true
+        cancelLoginItem.indentationLevel = 1
+        installGuideItem.isHidden = true
+        installGuideItem.indentationLevel = 1
         hotkeyItem.title = hotkey.menuTitle(registered: true)
         hotkeyItem.isEnabled = false
         let quitItem = NSMenuItem(title: "Quit Rephrase", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -42,6 +58,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         menu.delegate = self
         menu.items = [
+            setupItem,
+            cancelLoginItem,
+            installGuideItem,
+            .separator(),
             messageItem,
             copyOriginalItem,
             copyResultItem,
@@ -70,6 +90,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.flow = flow
         self.notifier = notifier
         flow.onBusyChange = { [weak self] busy in self?.setBusy(busy) }
+    }
+
+    /// Shows the status line at the top of the menu and keeps it and the icon's pulse current.
+    func attach(setup: ClaudeSetup) {
+        self.setup = setup
+        setup.onChange = { [weak self] status in self?.setupChanged(status) }
+        setupChanged(setup.status)
     }
 
     /// The shortcut couldn't be registered.
@@ -103,22 +130,46 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         copyResultItem.isEnabled = flow?.lastResult != nil
         accessibilityItem.isHidden = AXIsProcessTrusted()
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        // Quiet: the line keeps showing the last state until the answer is in, and `onChange` then
+        // updates it, also while the menu stays open.
+        if let setup {
+            Task { await setup.check() }
+        }
     }
 
     // MARK: - State
 
+    /// A rephrase starts or ends. Only rephrases drive the pointer HUD; setup progress lives in the menu.
     private func setBusy(_ busy: Bool) {
-        isBusy = busy
+        isFlowBusy = busy
         if busy {
             // A new run starts: the previous notice is stale.
             showMessage(nil)
             warningReset?.cancel()
             isWarning = false
             hud.runStarted()
-            startPulse()
+        } else {
+            hud.runEnded()
+        }
+        refreshPulse()
+    }
+
+    /// Updates the status line and its extra items, and starts or stops the icon's pulse.
+    private func setupChanged(_ status: ClaudeSetupStatus) {
+        setupItem.title = status.state.menuTitle
+        setupItem.isEnabled = status.state.action != nil
+        cancelLoginItem.isHidden = !status.state.offersCancelLogin
+        installGuideItem.isHidden = !status.state.offersInstallGuide
+        isSetupWorking = status.pulses
+        refreshPulse()
+    }
+
+    /// The icon pulses while a rephrase runs or the setup works; neither stops the other's pulse.
+    private func refreshPulse() {
+        if isFlowBusy || isSetupWorking {
+            if pulse == nil { startPulse() }
         } else {
             stopPulse()
-            hud.runEnded()
         }
         updateIcon()
     }
@@ -145,7 +196,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func updateIcon() {
         let (glyph, description) =
-            isBusy ? (pulseFilled ? Glyph.busy : .idle, "Rephrase is working")
+            isFlowBusy || isSetupWorking ? (pulseFilled ? Glyph.busy : .idle, "Rephrase is working")
             : isWarning ? (.notice, "Rephrase: notice in menu")
             : (.idle, "Rephrase")
         let image = glyphs[glyph]
@@ -167,6 +218,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     })
 
     // MARK: - Actions
+
+    @objc private func runSetupAction() {
+        guard let setup, let action = setup.status.state.action else { return }
+        Task { await setup.perform(action) }
+    }
+
+    @objc private func cancelLogin() { setup?.cancelLogin() }
+    @objc private func openInstallGuide() { NSWorkspace.shared.open(Self.installGuideURL) }
 
     @objc private func copyLastOriginal() { copyToPasteboard(flow?.lastOriginal) }
     @objc private func copyLastResult() { copyToPasteboard(flow?.lastResult) }

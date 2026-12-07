@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var notifier: UserNotifier?
     private var flow: RephraseFlow?
+    private var setup: ClaudeSetup?
     private var hotkey: HotkeyCenter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,8 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifier = UserNotifier(statusItem: statusItem, hud: hud)
         notifier.requestAuthorization()
 
+        // One lookup for both: a rephrase and the status line must find the same `claude`.
+        let locate: @Sendable () -> ClaudeLocation = {
+            ClaudeLocator.locate(configuredPath: config.claudePath, home: .homeDirectory)
+        }
         let rewriter = ClaudeCLIRewriter(
-            locate: { ClaudeLocator.locate(configuredPath: config.claudePath, home: .homeDirectory) },
+            locate: locate,
             model: config.model,
             timeout: .seconds(config.timeoutSeconds),
             workingDirectory: files.directory,
@@ -39,9 +44,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         statusItem.attach(flow: flow, notifier: notifier)
 
+        let setup = ClaudeSetup(
+            locate: locate,
+            runner: ProcessCommandRunner(),
+            installer: ClaudeInstaller(
+                fetcher: URLSessionReleaseFetcher(),
+                runner: ProcessCommandRunner(),
+                // Rephrase's own folder, not shared with Anthropic's ~/.claude/downloads.
+                downloadsDirectory: FileManager.default.temporaryDirectory
+                    .appending(path: "Rephrase-install", directoryHint: .isDirectory)
+            )
+        )
+        // The menu line and the icon's pulse start out with "Checking Claude Code…".
+        statusItem.attach(setup: setup)
+
         self.statusItem = statusItem
         self.notifier = notifier
         self.flow = flow
+        self.setup = setup
 
         // Startup notices; the menu line keeps the last one, so the most actionable comes last.
         if !supportFolderReady {
@@ -53,7 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             hotkey = try HotkeyCenter(spec: config.hotkey) {
                 Task {
-                    if await flow.run() == .ignoredBusy { NSSound.beep() }
+                    let outcome = await flow.run()
+                    if outcome == .ignoredBusy { NSSound.beep() }
+                    setup.rephraseFinished(outcome)
                 }
             }
         } catch {
@@ -66,6 +88,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Explains the permission at first launch; the menu item leads to the setting.
         if !AXIsProcessTrusted() {
             notifier.notify(.accessibilityMissing)
+        }
+        launchCheck(setup, notifier: notifier)
+    }
+
+    /// The first check of Claude Code. It runs off the main thread (the app stays responsive),
+    /// and its notice comes after the startup notices above, so it is the one the menu keeps.
+    private func launchCheck(_ setup: ClaudeSetup, notifier: UserNotifier) {
+        Task {
+            await setup.check()
+            // "Ready" needs no word. A line that is still busy means a menu check or a click was
+            // faster than this one and shows the progress itself.
+            if case .ready = setup.status.state { return }
+            guard !setup.status.pulses else { return }
+            notifier.notify(.claudeSetupNeeded)
         }
     }
 
