@@ -2,9 +2,10 @@ import Foundation
 import RephraseCore
 import UserNotifications
 
-/// Shows every notice in the menu's message line, as the warning icon for 4 s and next to the pointer
-/// for 5 s, plus a macOS notification if allowed. The icon flashes even then, because Focus or
-/// Do Not Disturb can hide banners.
+/// Shows every notice as the warning icon for 4 s and next to the pointer for 5 s, plus a macOS
+/// notification if allowed, and every notice but those about Claude Code's setup in the menu's
+/// message line: the status line above it shows the setup problem already. The icon flashes even
+/// with banners allowed, because Focus or Do Not Disturb can hide them.
 final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate {
     /// How long, counted from the permission request, banners wait for the user's answer.
     private static let authorizationWait: Duration = .seconds(3)
@@ -40,7 +41,7 @@ final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate 
     }
 
     func notify(_ notice: Notice) {
-        statusItem.showMessage(notice)
+        if notice.showsInMessageLine { statusItem.showMessage(notice) }
         statusItem.flashWarning()
         hud.noticeArrived(notice.message)
         guard let center else { return }
@@ -54,7 +55,7 @@ final class UserNotifier: NSObject, Notifying, UNUserNotificationCenterDelegate 
             content.body = notice.message
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-            // A failed banner needs no fallback: the menu line and the icon already show the notice.
+            // A failed banner needs no fallback: the menu and the icon already show the notice.
             try? await center.add(request)
         }
     }

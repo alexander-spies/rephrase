@@ -25,10 +25,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let hotkeyItem = NSMenuItem()
     private let hotkey: HotkeySpec
 
-    /// What the message line shows, if anything.
-    private var notice: Notice?
-    /// What the status line showed last.
-    private var setupState: ClaudeSetupState?
     /// A rephrase runs.
     private var isFlowBusy = false
     /// Rephrase checks Claude Code, installs it or waits for the login.
@@ -110,7 +106,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     /// Latest notice in the menu; `nil` hides the line.
     func showMessage(_ notice: Notice?) {
-        self.notice = notice
         messageItem.title = notice?.message ?? ""
         messageItem.isHidden = notice == nil
     }
@@ -167,12 +162,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         installGuideItem.isHidden = !status.state.offersInstallGuide
         isSetupWorking = status.pulses
         refreshPulse()
-        // A notice about the setup goes once the line has moved past it, e.g. to "connected". Only
-        // a new line counts: a rephrase posts its notice first, and the line then follows it.
-        if status.state != setupState {
-            setupState = status.state
-            if let notice, notice.isOutdated(by: status.state) { showMessage(nil) }
-        }
     }
 
     /// The icon pulses while a rephrase runs or the setup works; neither stops the other's pulse.
