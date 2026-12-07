@@ -72,7 +72,8 @@ public final class ClaudeSetup {
         status.apply(check: result)
     }
 
-    /// Install and log in are ignored while one of them runs.
+    /// Install and log in are ignored while one of them runs. `.editSettings` is the app's to
+    /// carry out (it opens config.json) and does nothing here.
     public func perform(_ action: SetupAction) async {
         guard !isStopped else { return }
         switch action {
@@ -89,6 +90,8 @@ public final class ClaudeSetup {
             let loggedIn = if action == .install { await installThenLogIn() } else { await logIn() }
             isSettingUp = false
             if loggedIn { await check() }
+        case .editSettings:
+            break
         }
     }
 

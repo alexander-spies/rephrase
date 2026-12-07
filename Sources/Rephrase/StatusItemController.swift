@@ -221,7 +221,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func runSetupAction() {
         guard let setup, let action = setup.status.state.action else { return }
-        Task { await setup.perform(action) }
+        switch action {
+        case .editSettings: editConfig()
+        case .install, .logIn, .check: Task { await setup.perform(action) }
+        }
     }
 
     @objc private func cancelLogin() { setup?.cancelLogin() }

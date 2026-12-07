@@ -442,6 +442,17 @@ struct ClaudeSetupTests {
         #expect(h.runner.calls.map(\.arguments) == [loginArguments, statusArguments])
     }
 
+    @Test func editSettingsIsLeftToTheApp() async {
+        let h = SetupHarness(locator: FakeLocator(.configuredPathMissing))
+        await h.setup.check()
+        await h.setup.perform(.editSettings)
+        // Opening config.json is the app's job: no lookup, no process, no new line.
+        #expect(h.locator.calls == 1)
+        #expect(h.runner.calls.isEmpty)
+        #expect(h.installer.installs == 0)
+        #expect(h.states == [.configuredPathMissing])
+    }
+
     // MARK: Quitting
 
     @Test func stopCancelsARunningInstall() async throws {

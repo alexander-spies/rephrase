@@ -35,6 +35,8 @@ public enum LoginResult: Equatable, Sendable {
 /// What clicking the status line does.
 public enum SetupAction: Equatable, Sendable {
     case install, logIn, check
+    /// Opens config.json, as the menu's "Edit Settings…" does: claudePath needs fixing there.
+    case editSettings
 }
 
 extension ClaudeSetupState {
@@ -45,8 +47,8 @@ extension ClaudeSetupState {
         case .ready(nil): "✓ Claude Code connected"
         case .notInstalled: "⚠ Claude Code isn't installed. Set Up…"
         case .notLoggedIn: "⚠ Claude Code isn't logged in. Log In…"
-        case .configuredPathMissing: "⚠ claudePath in config.json points to nothing"
-        case .configuredPathUntrusted: "⚠ claudePath in config.json isn't signed by Anthropic"
+        case .configuredPathMissing: "⚠ claudePath in config.json points to nothing. Edit Settings…"
+        case .configuredPathUntrusted: "⚠ claudePath in config.json isn't signed by Anthropic. Edit Settings…"
         case .checkFailed(let reason): "⚠ Couldn't check Claude Code: \(reason). Try Again…"
         case .installing: "Installing Claude Code…"
         case .waitingForLogin: "Waiting for login in your browser…"
@@ -61,7 +63,8 @@ extension ClaudeSetupState {
         case .notInstalled, .installFailed: .install
         case .notLoggedIn, .loginFailed: .logIn
         case .checkFailed: .check
-        case .checking, .ready, .configuredPathMissing, .configuredPathUntrusted, .installing, .waitingForLogin: nil
+        case .configuredPathMissing, .configuredPathUntrusted: .editSettings
+        case .checking, .ready, .installing, .waitingForLogin: nil
         }
     }
 
