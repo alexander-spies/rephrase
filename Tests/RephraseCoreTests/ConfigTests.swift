@@ -12,6 +12,16 @@ import Foundation
 @Test func rejectsHotkeyWithoutModifier() {
     #expect(throws: HotkeyParseError.noModifier) { try HotkeySpec.parse("k") }
 }
+@Test func rejectsShiftAsTheOnlyModifier() {
+    #expect(throws: HotkeyParseError.noModifier) { try HotkeySpec.parse("shift+a") }
+}
+@Test func rejectsTheCopyAndPasteShortcutsTheFlowSends() {
+    #expect(throws: HotkeyParseError.reserved) { try HotkeySpec.parse("cmd+c") }
+    #expect(throws: HotkeyParseError.reserved) { try HotkeySpec.parse("command+v") }
+}
+@Test func acceptsCopyKeyWithMoreModifiers() throws {
+    #expect(try HotkeySpec.parse("cmd+shift+c") == HotkeySpec(keyCode: 8, modifiers: [.command, .shift]))
+}
 @Test func rejectsUnknownKey() {
     #expect(throws: HotkeyParseError.unknownKey("ä")) { try HotkeySpec.parse("ctrl+ä") }
 }

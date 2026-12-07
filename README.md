@@ -81,7 +81,7 @@ Everything lives in `~/Library/Application Support/Rephrase/`. Rephrase never ov
 | `timeoutSeconds` | Time limit per rephrase, in seconds (above 0, at most 600) | `30` |
 | `hotkey` | Keyboard shortcut | `ctrl+option+k` |
 
-For `hotkey`, the modifiers are `ctrl`/`control`, `opt`/`option`/`alt`, `cmd`/`command` and `shift`, and you need at least one. Keys are `a`–`z`, `0`–`9` and `space`. Example: `cmd+shift+space`.
+For `hotkey`, the modifiers are `ctrl`/`control`, `opt`/`option`/`alt`, `cmd`/`command` and `shift`, and you need at least one besides `shift`. `cmd+c` and `cmd+v` are taken, because Rephrase sends them itself. Keys are `a`–`z`, `0`–`9` and `space`. Example: `cmd+shift+space`.
 
 Changes to `config.json` take effect after you restart Rephrase. `prompt.md` and `examples.md` apply from the next rephrase on. An invalid field in `config.json` falls back to its default, and the other fields keep their values. If the file isn't valid JSON or doesn't contain a JSON object, every field uses its default.
 

@@ -14,6 +14,7 @@ public struct Modifiers: OptionSet, Sendable, Hashable {
 public enum HotkeyParseError: Error, Equatable {
     case noModifier
     case unknownKey(String)
+    case reserved
     case empty
 }
 
@@ -47,6 +48,11 @@ public struct HotkeySpec: Equatable, Sendable {
         "space": kVK_Space,
     ].mapValues { UInt32($0) }
 
+    private static let reserved = [
+        HotkeySpec(keyCode: UInt32(kVK_ANSI_C), modifiers: .command),
+        HotkeySpec(keyCode: UInt32(kVK_ANSI_V), modifiers: .command),
+    ]
+
     /// Menu rendering, e.g. "⌃⌥K": modifier symbols in Apple's order ⌃⌥⇧⌘, then the key.
     public var displayString: String {
         let symbols: [(Modifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
@@ -72,9 +78,13 @@ public struct HotkeySpec: Equatable, Sendable {
             guard let modifier = modifierNames[name] else { throw .unknownKey(name) }
             modifiers.insert(modifier)
         }
-        guard !modifiers.isEmpty else { throw .noModifier }
+        // Shift alone only changes the typed character: shift+a would swallow every capital A.
+        guard !modifiers.subtracting(.shift).isEmpty else { throw .noModifier }
         guard let keyCode = keyCodes[keyName] else { throw .unknownKey(keyName) }
-        return HotkeySpec(keyCode: keyCode, modifiers: modifiers)
+        let spec = HotkeySpec(keyCode: keyCode, modifiers: modifiers)
+        // The flow sends ⌘C and ⌘V itself; as the hotkey they would trigger Rephrase instead.
+        guard !reserved.contains(spec) else { throw .reserved }
+        return spec
     }
 }
 
